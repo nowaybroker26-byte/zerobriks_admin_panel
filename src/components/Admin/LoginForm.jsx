@@ -91,14 +91,14 @@ const LoginForm = () => {
           `${process.env.REACT_APP_API_BASE_URL || "http://localhost:8000"}/api/login/`,
           { username: "admin", password: "admin123" }
         );
-        const tok = response.data?.token || "0c4a5a10da801d22dcb3144504acd822fe56802f";
+        const tok = response.data?.token || "ae2e80a1bd84e38eae60eace5cebb01744e0c79e";
         sessionStorage.setItem("token", tok);
         localStorage.setItem("token", tok);
         if (response.data?.allowed_cities) {
           saveAllowedCitiesToSession(response.data.allowed_cities);
         }
       } catch (_) {
-        const fallbackTok = "0c4a5a10da801d22dcb3144504acd822fe56802f";
+        const fallbackTok = "ae2e80a1bd84e38eae60eace5cebb01744e0c79e";
         sessionStorage.setItem("token", fallbackTok);
         localStorage.setItem("token", fallbackTok);
       }

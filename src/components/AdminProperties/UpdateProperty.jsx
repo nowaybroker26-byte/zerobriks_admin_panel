@@ -1,6 +1,7 @@
 import { EP } from '../../Api/endpoints';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useContext } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+import { MyContext } from "../../App";
 import { IoIosInformationCircle } from "react-icons/io";
 import { Trash, Building2, ArrowLeft, ArrowRight, Check } from "lucide-react"; // Using Lucide Icons
 import { MdOutlineDriveFolderUpload } from "react-icons/md";
@@ -20,6 +21,7 @@ import { Country, State } from "country-state-city";
 import { MdErrorOutline } from "react-icons/md";
 
 const UpdateProperty = () => {
+  const { isSidebarOpen } = useContext(MyContext) || { isSidebarOpen: true };
   const [mapCenter, setMapCenter] = useState({ lat: 18.5204, lng: 73.8567 });
   const [allCountries, setAllCountries] = useState([]);
   const [allStates, setAllStates] = useState([]);
@@ -261,11 +263,14 @@ useEffect(() => {
         lng: parseFloat(data.longitude) || 73.8567,
       });
 
+      const initialPrice = String(data.property_price || "");
+      const initialRent = String(data.rent || data.property_price || "");
+
       setFormData((prev) => ({
         ...prev,
         ...data,
-        property_price: String(data.property_price || ""),
-        rent: String(data.rent || ""),
+        property_price: initialPrice || initialRent,
+        rent: initialRent,
         custom_deposit_amount: String(data.custom_deposit_amount || ""),
         units: String(data.units || ""),
         area: String(data.area || ""),
@@ -294,7 +299,8 @@ useEffect(() => {
       setNoOfPeoples(data.no_of_peoples || "");
       setAvailableBeds(data.available_beds || "");
       setRetailWashroom(data.washroom || "");
-      setPropertyPrice(String(data.property_price || ""));
+      setPropertyPrice(initialPrice || initialRent);
+      setRent(initialRent);
       setBhkType(data.bhk_type || "");
       setBathroom(data.bathroom || "");
       setFurnishedType(data.furnished_type || "");
@@ -1071,6 +1077,27 @@ useEffect(() => {
         form.append(key, value ?? "");
       }
 
+      /* ---------------- Synchronize Rent and Price for Rental Properties ---------------- */
+      const isRental =
+        propertyCategory === "Rent" ||
+        propertyCategory === "Paying Guest" ||
+        formData.property_category_type === "Rent" ||
+        formData.property_category_type === "Commercial Lease" ||
+        formData.property_category_type === "PG/Co-living";
+
+      if (isRental) {
+        const effectiveRent = formData.rent || rent || formData.property_price;
+        if (effectiveRent) {
+          form.set("rent", effectiveRent);
+          form.set("property_price", effectiveRent);
+        }
+      } else {
+        const effectivePrice = formData.property_price || propertyPrice;
+        if (effectivePrice) {
+          form.set("property_price", effectivePrice);
+        }
+      }
+
       /* ---------------- Extra Fields ---------------- */
       form.append("property_id", id);
 
@@ -1166,6 +1193,15 @@ useEffect(() => {
         ...prev,
         [name]: value,
       };
+
+      if (name === "rent") {
+        setRent(value);
+        // Synchronize property_price with rent so listing cards & filter views reflect edited rent immediately
+        updatedData.property_price = value;
+      }
+      if (name === "property_price") {
+        setPropertyPrice(value);
+      }
 
       if (name === "available_from") {
         updatedData.isImmediateAvailable =
@@ -9336,7 +9372,11 @@ useEffect(() => {
       </div>
 
       {/* Navigation Buttons - Fixed at Bottom */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-lg px-4 sm:px-8 py-3">
+      <div
+        className={`fixed bottom-0 ${
+          isSidebarOpen ? "md:left-60" : "md:left-20"
+        } left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-lg px-4 sm:px-8 py-3 transition-all duration-300`}
+      >
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
           <div>
             {activeStep > 0 ? (

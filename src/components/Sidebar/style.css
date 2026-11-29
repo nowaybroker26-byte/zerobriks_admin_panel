@@ -77,3 +77,64 @@ aside::-webkit-scrollbar {
   width: 0 !important;
   height: 0 !important;
 }
+
+/* ==========================================================================
+   Progressive Web App (PWA) & Mobile View Enhancements
+   ========================================================================== */
+
+/* Remove grey tap highlight on mobile browsers */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth momentum scrolling on mobile devices */
+html, body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: none;
+}
+
+/* Support for device safe areas (iPhone notch, home indicator bar) */
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* App-like unselectable navigation controls for native feeling */
+nav, aside, button, header {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Ensure mobile tables scroll cleanly horizontally without breaking page grid */
+@media (max-width: 767.98px) {
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
+    border-radius: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  /* Make form inputs and buttons comfortably touchable on small screens */
+  button, input, select, textarea {
+    font-size: 16px !important; /* Prevents auto-zoom on iOS inputs */
+  }
+
+  /* Compact padding for cards on mobile */
+  .card, .bg-white.rounded-4, .bg-white.rounded-xl {
+    padding: 1rem !important;
+  }
+}
+
+/* PWA Standalone Mode styling */
+@media all and (display-mode: standalone) {
+  /* Standalone PWA top bar styling */
+  header {
+    padding-top: max(env(safe-area-inset-top, 0px), 8px);
+    height: calc(4rem + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  main {
+    padding-top: calc(4.5rem + env(safe-area-inset-top, 0px)) !important;
+  }
+}

@@ -412,6 +412,23 @@ const Sidebar = ({ isSidebarOpen, toggleSidebar }) => {
             })}
           </div>
 
+          {/* Mobile Install App Button */}
+          {isSidebarOpen && (
+            <div className="px-3 pt-2 md:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  toggleSidebar();
+                  window.dispatchEvent(new CustomEvent("open-pwa-install"));
+                }}
+                className="w-full py-2 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#38020D] font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all"
+              >
+                <Smartphone size={15} />
+                Install Mobile App
+              </button>
+            </div>
+          )}
+
           {/* Bottom Brand Card matching Screenshot */}
           {isSidebarOpen && (
             <div className="p-3 flex-shrink-0">
@@ -757,18 +774,26 @@ const Navbar = ({ isSidebarOpen, toggleSidebar }) => {
       }`}
     >
       {/* Left Title or Search */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 mr-2 sm:mr-0">
         <button
           onClick={toggleSidebar}
-          className="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors md:hidden"
+          className="p-1.5 sm:p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors md:hidden flex-shrink-0"
+          aria-label="Toggle navigation drawer"
         >
           <Menu size={20} />
         </button>
 
-        <div className="relative w-64 sm:w-96 lg:w-[440px]">
+        {/* Mobile App Brand Mark */}
+        <Link to="/admin" className="md:hidden flex items-center flex-shrink-0 mr-0.5">
+          <span className="w-8 h-8 rounded-lg bg-[#7A0E2E] flex items-center justify-center font-black text-white text-xs shadow-xs">
+            ZB
+          </span>
+        </Link>
+
+        <div className="relative flex-1 max-w-[200px] xs:max-w-xs sm:max-w-sm lg:max-w-[440px]">
           <Search
-            size={15}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
+            size={14}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
           />
           <input
             type="text"
@@ -779,17 +804,28 @@ const Navbar = ({ isSidebarOpen, toggleSidebar }) => {
               setIsSearchOpen(true);
             }}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search by Customer ID (e.g. ZB-CU-2B379E), Name, Mobile, Email, City..."
-            className="w-full pl-9 pr-4 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-700 placeholder-gray-400 focus:outline-none focus:bg-white focus:border-[#7A0E2E]"
+            placeholder="Search..."
+            className="w-full pl-8 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-700 placeholder-gray-400 focus:outline-none focus:bg-white focus:border-[#7A0E2E] transition-all"
           />
           {renderSearchDropdown()}
         </div>
       </div>
 
       {/* Right Controls: Date Range (on dashboard), Bell, Profile */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
         {isDashboard ? (
           <div className="relative" ref={datePickerRef}>
+            {/* Mobile Calendar Icon Button */}
+            <button
+              type="button"
+              onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
+              className="sm:hidden p-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-100 transition-colors"
+              title="Filter by Date"
+            >
+              <Calendar size={15} className="text-amber-600" />
+            </button>
+
+            {/* Desktop Date Filter Button */}
             <button
               type="button"
               onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}

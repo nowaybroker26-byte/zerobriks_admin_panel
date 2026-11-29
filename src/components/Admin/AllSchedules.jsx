@@ -16,6 +16,8 @@ import {
   faTimes,
   faUndo,
 } from "@fortawesome/free-solid-svg-icons";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 
@@ -246,20 +248,13 @@ const AllSchedules = () => {
         `}</style>
 
         {/* ================================================================
-            SLEEK SINGLE-ROW HORIZONTAL FILTER TOOLBAR
+            SLEEK SINGLE-ROW HORIZONTAL FILTER TOOLBAR WITH SCROLL ARROWS
         ================================================================= */}
         <div
           className="p-2.5 rounded-xl mb-3 border bg-gray-50/80 shadow-xs mt-3"
           style={{ borderColor: "#E2E8F0" }}
         >
-          <div
-            className="flex flex-nowrap items-center gap-2 overflow-x-auto filter-horizontal-scroll"
-            style={{
-              scrollbarWidth: "none",
-              msOverflowStyle: "none",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="8px" btnHeight="36px">
             {/* Search Input */}
             <div className="relative" style={{ flex: "1 1 260px", minWidth: "180px" }}>
               <FontAwesomeIcon
@@ -350,13 +345,14 @@ const AllSchedules = () => {
                 <span>Reset</span>
               </button>
             )}
-          </div>
+          </HorizontalScrollContainer>
         </div>
 
         {/* ================================================================
             SCHEDULES DATA TABLE (With In-Table Loader & Empty State)
         ================================================================= */}
-        <div className="overflow-x-auto mt-3">
+        <StickyTableWrapper className="mt-3">
+          <div className="overflow-x-auto">
           <table
             className="table table-hover align-middle border-separate border-spacing-0 w-full"
             style={{ borderRadius: "10px", overflow: "hidden" }}
@@ -639,6 +635,7 @@ const AllSchedules = () => {
             </tbody>
           </table>
         </div>
+        </StickyTableWrapper>
 
         {/* ================================================================
             PAGINATION SECTION

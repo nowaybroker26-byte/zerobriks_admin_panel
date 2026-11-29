@@ -25,6 +25,8 @@ import {
   faFilePdf,
   faFileExcel,
 } from "@fortawesome/free-solid-svg-icons";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 
 // Initialize pdfMake fonts
 if (pdfFonts && pdfFonts.pdfMake) {
@@ -997,13 +999,7 @@ const InquiriesList = () => {
             )}
           </div>
 
-          <div
-            className="flex items-center gap-2.5 overflow-x-auto pb-1"
-            style={{
-              scrollbarWidth: "thin",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="10px" btnHeight="36px">
             {/* 1. Search */}
             <div className="flex-shrink-0" style={{ width: "220px" }}>
               <div className="relative">
@@ -1269,11 +1265,12 @@ const InquiriesList = () => {
                 <option value={100}>100 / page</option>
               </select>
             </div>
-          </div>
+          </HorizontalScrollContainer>
         </div>
 
         {/* Data Table */}
-        <div className="overflow-x-auto mt-3">
+        <StickyTableWrapper className="mt-3">
+          <div className="overflow-x-auto">
           <table
             className="table table-hover align-middle border-separate border-spacing-0 w-full"
             style={{ borderRadius: "10px", overflow: "hidden" }}
@@ -1620,6 +1617,7 @@ const InquiriesList = () => {
             </tbody>
           </table>
         </div>
+        </StickyTableWrapper>
 
         {/* Pagination */}
         {!loading && filteredInquiries.length > 0 && (

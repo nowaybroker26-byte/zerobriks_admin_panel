@@ -57,7 +57,7 @@ const Dashboard = () => {
 
   // State
   const [refreshing, setRefreshing] = useState(false);
-  const [periodFilter, setPeriodFilter] = useState("all_time");
+  const [periodFilter, setPeriodFilter] = useState("last_6_months");
   const [distTarget, setDistTarget] = useState("property");
   const [revenuePeriod, setRevenuePeriod] = useState("Monthly");
   const [userTab, setUserTab] = useState("all");
@@ -65,6 +65,8 @@ const Dashboard = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [selectedUserForTracking, setSelectedUserForTracking] = useState(null);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
+  const [viewAllModal, setViewAllModal] = useState(null);
+  const [modalSearch, setModalSearch] = useState("");
 
   // Fetch Dashboard Analytics from Backend
   const fetchDashboard = useCallback(
@@ -74,9 +76,15 @@ const Dashboard = () => {
       try {
         const baseUrl = process.env.REACT_APP_API_BASE_URL || "";
         const payload = {
-          filter_period: dashboardDateRange?.preset || periodFilter,
-          start_date: dashboardDateRange?.startDate || null,
-          end_date: dashboardDateRange?.endDate || null,
+          filter_period: periodFilter,
+          start_date:
+            dashboardDateRange?.preset && dashboardDateRange?.preset !== "all_time"
+              ? dashboardDateRange.startDate || null
+              : null,
+          end_date:
+            dashboardDateRange?.preset && dashboardDateRange?.preset !== "all_time"
+              ? dashboardDateRange.endDate || null
+              : null,
         };
         const res = await axios.post(EP?.API_GET_DASHBOARD || `${baseUrl}/api/get_dashboard`, payload);
 
@@ -410,6 +418,7 @@ const Dashboard = () => {
       growth: kpi.total_users.growth,
       icon: Users,
       iconBg: "bg-rose-50 text-[#7A0E2E]",
+      path: "/customers",
     },
     {
       label: "Property Owners",
@@ -417,6 +426,7 @@ const Dashboard = () => {
       growth: kpi.owners.growth,
       icon: User,
       iconBg: "bg-amber-50 text-amber-600",
+      path: "/customers?type=Owner",
     },
     {
       label: "Buyer / Tenant",
@@ -424,6 +434,7 @@ const Dashboard = () => {
       growth: kpi.buyers.growth,
       icon: Users,
       iconBg: "bg-red-50 text-red-700",
+      path: "/customers?type=Buyer",
     },
     {
       label: "Builders",
@@ -431,6 +442,7 @@ const Dashboard = () => {
       growth: kpi.builders.growth,
       icon: Building2,
       iconBg: "bg-rose-50 text-rose-700",
+      path: "/customers?type=Builder",
     },
     {
       label: "Total Properties",
@@ -438,8 +450,288 @@ const Dashboard = () => {
       growth: kpi.total_properties.growth,
       icon: Home,
       iconBg: "bg-amber-50 text-[#C59B27]",
+      path: "/properties",
     },
   ];
+
+  const renderViewAllModal = () => {
+    if (!viewAllModal) return null;
+
+    const q = modalSearch.trim().toLowerCase();
+
+    let modalTitle = "";
+    let content = null;
+
+    if (viewAllModal === "city_users") {
+      const filtered = cityUsers.filter((c) =>
+        q ? (c.city || "").toLowerCase().includes(q) : true
+      );
+      modalTitle = `All City Wise Users (${filtered.length} Cities)`;
+      content = (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-500 font-bold text-[11px] bg-gray-50/80">
+                <th className="py-2.5 px-3">#</th>
+                <th className="py-2.5 px-3">City</th>
+                <th className="py-2.5 px-2 text-center">Owners</th>
+                <th className="py-2.5 px-2 text-center">Buyer / Tenant</th>
+                <th className="py-2.5 px-2 text-center">PG</th>
+                <th className="py-2.5 px-2 text-center">Builders</th>
+                <th className="py-2.5 px-2 text-center">% Share</th>
+                <th className="py-2.5 px-3 text-right">Total Users</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map((c, idx) => {
+                const totalAll = cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
+                const sharePct = ((c.total / totalAll) * 100).toFixed(1);
+                return (
+                  <tr key={idx} className="hover:bg-gray-50/80 transition-colors">
+                    <td className="py-2.5 px-3 text-gray-400 font-medium">{idx + 1}</td>
+                    <td className="py-2.5 px-3 font-bold text-gray-900">{c.city}</td>
+                    <td className="py-2.5 px-2 text-center font-semibold text-[#7A0E2E]">
+                      {(c.owners || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-semibold text-[#D97706]">
+                      {(((c.buyers || 0) + (c.tenants || 0))).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-semibold text-[#7C3AED]">
+                      {(c.pg || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-semibold text-[#10B981]">
+                      {(c.builders || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-2 text-center">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#7A0E2E] border border-rose-200/60">
+                        {sharePct}%
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-gray-900">
+                      {(c.total || 0).toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-8 text-center text-gray-400 font-medium">
+                    No matching cities found
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      );
+    } else if (viewAllModal === "city_expansion") {
+      const filtered = cityExpansion.filter((c) =>
+        q ? (c.city || "").toLowerCase().includes(q) : true
+      );
+      modalTitle = `All City Expansion Opportunities (${filtered.length} Cities)`;
+      content = (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-500 font-bold text-[11px] bg-gray-50/80">
+                <th className="py-2.5 px-3">#</th>
+                <th className="py-2.5 px-3">City</th>
+                <th className="py-2.5 px-2 text-center">Owners</th>
+                <th className="py-2.5 px-2 text-center">Buyer / Tenant</th>
+                <th className="py-2.5 px-2 text-center">Total Users</th>
+                <th className="py-2.5 px-2 text-center">Properties</th>
+                <th className="py-2.5 px-3 text-right">Growth Potential</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map((row, idx) => (
+                <tr key={idx} className="hover:bg-gray-50/80 transition-colors">
+                  <td className="py-2.5 px-3 text-gray-400 font-medium">{idx + 1}</td>
+                  <td className="py-2.5 px-3 font-bold text-gray-900">{row.city}</td>
+                  <td className="py-2.5 px-2 text-center text-gray-700">
+                    {(row.owners || 0).toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-gray-700">
+                    {(((row.buyers || 0) + (row.tenants || 0))).toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center font-bold text-gray-900">
+                    {(row.total_users || 0).toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center font-semibold text-gray-800">
+                    {(row.properties || 0).toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full text-[10px]">
+                      {row.growth}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-gray-400 font-medium">
+                    No matching cities found
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      );
+    } else if (viewAllModal === "top_cities") {
+      const filtered = topPerformingCities.filter((c) =>
+        q ? (c.city || "").toLowerCase().includes(q) : true
+      );
+      modalTitle = `All Top Performing Cities (${filtered.length} Cities)`;
+      const maxProps = Math.max(...topPerformingCities.map((c) => c.properties || 1), 1);
+      content = (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-500 font-bold text-[11px] bg-gray-50/80">
+                <th className="py-2.5 px-3">Rank</th>
+                <th className="py-2.5 px-3">City</th>
+                <th className="py-2.5 px-3">Share Bar</th>
+                <th className="py-2.5 px-3 text-right">Total Properties</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map((item, idx) => {
+                const pct = Math.max((item.properties / maxProps) * 100, 10);
+                const barColor = idx === 0 ? "#7A0E2E" : "#D49B35";
+                return (
+                  <tr key={idx} className="hover:bg-gray-50/80 transition-colors">
+                    <td className="py-2.5 px-3 text-gray-500 font-bold">#{idx + 1}</td>
+                    <td className="py-2.5 px-3 font-bold text-gray-900">{item.city}</td>
+                    <td className="py-2.5 px-3 w-1/2">
+                      <div className="w-full bg-gray-100 h-3 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%`, backgroundColor: barColor }}
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-gray-900">
+                      {(item.properties || 0).toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-gray-400 font-medium">
+                    No matching cities found
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      );
+    } else if (viewAllModal === "conversion_funnel") {
+      const filtered = conversionFunnel.filter((c) =>
+        q ? (c.stage || "").toLowerCase().includes(q) : true
+      );
+      modalTitle = `Full User Conversion Funnel (${filtered.length} Stages)`;
+      content = (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-500 font-bold text-[11px] bg-gray-50/80">
+                <th className="py-2.5 px-3">#</th>
+                <th className="py-2.5 px-3">Funnel Stage</th>
+                <th className="py-2.5 px-3">Conversion Visual</th>
+                <th className="py-2.5 px-3 text-right">User Count</th>
+                <th className="py-2.5 px-3 text-right">Conversion %</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map((item, idx) => {
+                const barWidth = Math.min(Math.max(item.percentage, 8), 100);
+                return (
+                  <tr key={idx} className="hover:bg-gray-50/80 transition-colors">
+                    <td className="py-2.5 px-3 text-gray-400 font-medium">{idx + 1}</td>
+                    <td className="py-2.5 px-3 font-bold text-gray-900">{item.stage}</td>
+                    <td className="py-2.5 px-3 w-1/3">
+                      <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${barWidth}%`,
+                            background: "linear-gradient(90deg, #7A0E2E 0%, #D48C9B 100%)",
+                          }}
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-gray-900">
+                      {(item.count || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-[#7A0E2E]">
+                      {item.percentage}%
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-4"
+        onClick={() => setViewAllModal(null)}
+      >
+        <div
+          className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Modal Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-gray-50/70">
+            <h3 className="text-sm sm:text-base font-bold text-gray-900 leading-tight">
+              {modalTitle}
+            </h3>
+            <button
+              onClick={() => setViewAllModal(null)}
+              className="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex items-center justify-center transition-colors"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {/* Search bar inside modal */}
+          <div className="px-4 py-2 border-b border-gray-100 bg-white">
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={modalSearch}
+                onChange={(e) => setModalSearch(e.target.value)}
+                placeholder="Search..."
+                className="w-full pl-7 pr-3 py-1.5 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:outline-none focus:border-[#7A0E2E]"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          {/* Modal Body */}
+          <div className="flex-1 overflow-y-auto p-4">{content}</div>
+
+          {/* Modal Footer */}
+          <div className="flex justify-end px-4 py-2.5 border-t border-gray-100 bg-gray-50/50">
+            <button
+              type="button"
+              onClick={() => setViewAllModal(null)}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-gray-200 hover:bg-gray-300 text-gray-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   if (isTrackingModalOpen && selectedUserForTracking) {
     return (
@@ -548,7 +840,13 @@ const Dashboard = () => {
             return (
               <div
                 key={i}
-                className="bg-white px-3.5 py-3 rounded-2xl border border-gray-200/90 shadow-sm flex items-center gap-3"
+                onClick={() => card.path && navigate(card.path)}
+                className={`bg-white px-3.5 py-3 rounded-2xl border border-gray-200/90 shadow-sm flex items-center gap-3 transition-all duration-200 ${
+                  card.path
+                    ? "cursor-pointer hover:border-[#7A0E2E] hover:shadow-md hover:-translate-y-0.5 active:scale-98"
+                    : ""
+                }`}
+                title={card.path ? `View ${card.label}` : ""}
               >
                 <div
                   className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${card.iconBg}`}
@@ -623,9 +921,17 @@ const Dashboard = () => {
                 <h2 className="text-sm font-black text-gray-900 tracking-tight m-0">
                   City Wise Users
                 </h2>
-                <select className="text-[11px] font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 focus:outline-none cursor-pointer">
-                  <option>Top 8 Cities</option>
-                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalSearch("");
+                    setViewAllModal("city_users");
+                  }}
+                  className="text-xs font-bold text-[#7A0E2E] hover:text-[#68091D] flex items-center gap-0.5 bg-rose-50 px-2 py-1 rounded-md border border-rose-200/60 transition-colors"
+                >
+                  <span>View All ({cityUsers.length})</span>
+                  <ChevronRight size={13} />
+                </button>
               </div>
 
               {/* Legend */}
@@ -645,21 +951,45 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="space-y-2 my-auto">
-              {cityUsers.slice(0, 8).map((c, idx) => {
+            <div className="space-y-2.5 my-auto">
+              {cityUsers.slice(0, 5).map((c, idx) => {
+                const totalAll =
+                  cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
                 const maxCityTotal = Math.max(
                   ...cityUsers.map((x) => x.total || 1),
                   1
                 );
                 const widthRatio = Math.max((c.total / maxCityTotal) * 100, 8);
                 const t = c.total || 1;
+                const sharePct = ((c.total / totalAll) * 100).toFixed(1);
+                const ownerPct = Math.round(((c.owners || 0) / t) * 100);
+                const buyerPct = Math.round(
+                  (((c.buyers || 0) + (c.tenants || 0)) / t) * 100
+                );
+                const pgPct = Math.round(((c.pg || 0) / t) * 100);
+                const builderPct = Math.round(((c.builders || 0) / t) * 100);
+                const tooltipText = `${c.city}: ${c.total.toLocaleString(
+                  "en-IN"
+                )} users (${sharePct}% of total)\n• Owners: ${(
+                  c.owners || 0
+                ).toLocaleString("en-IN")} (${ownerPct}%)\n• Buyer/Tenant: ${(
+                  (c.buyers || 0) + (c.tenants || 0)
+                ).toLocaleString("en-IN")} (${buyerPct}%)\n• PG: ${(
+                  c.pg || 0
+                ).toLocaleString("en-IN")} (${pgPct}%)\n• Builders: ${(
+                  c.builders || 0
+                ).toLocaleString("en-IN")} (${builderPct}%)`;
 
                 return (
-                  <div key={idx} className="flex items-center gap-2 text-xs">
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2 text-xs"
+                    title={tooltipText}
+                  >
                     <span className="w-20 text-[11px] font-medium text-gray-700 truncate">
                       {c.city}
                     </span>
-                    <div className="flex-1 bg-gray-100 h-3 rounded-sm overflow-hidden">
+                    <div className="flex-1 bg-gray-100 h-4 rounded-md overflow-hidden relative cursor-pointer shadow-2xs">
                       <div
                         className="h-full flex"
                         style={{ width: `${widthRatio}%` }}
@@ -669,30 +999,53 @@ const Dashboard = () => {
                             width: `${(c.owners / t) * 100}%`,
                             backgroundColor: "#7A0E2E",
                           }}
+                          title={`Owners: ${(c.owners || 0).toLocaleString(
+                            "en-IN"
+                          )} (${ownerPct}%)`}
                         />
                         <div
                           style={{
-                            width: `${(((c.buyers || 0) + (c.tenants || 0)) / t) * 100}%`,
+                            width: `${
+                              (((c.buyers || 0) + (c.tenants || 0)) / t) * 100
+                            }%`,
                             backgroundColor: "#D97706",
                           }}
+                          title={`Buyer / Tenant: ${(
+                            (c.buyers || 0) + (c.tenants || 0)
+                          ).toLocaleString("en-IN")} (${buyerPct}%)`}
                         />
                         <div
                           style={{
                             width: `${(c.pg / t) * 100}%`,
                             backgroundColor: "#7C3AED",
                           }}
+                          title={`PG: ${(c.pg || 0).toLocaleString(
+                            "en-IN"
+                          )} (${pgPct}%)`}
                         />
                         <div
                           style={{
                             width: `${(c.builders / t) * 100}%`,
                             backgroundColor: "#10B981",
                           }}
+                          title={`Builders: ${(c.builders || 0).toLocaleString(
+                            "en-IN"
+                          )} (${builderPct}%)`}
                         />
                       </div>
+                      {/* Percentage label on progress bar */}
+                      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-700 bg-white/85 backdrop-blur-xs px-1 rounded select-none pointer-events-none">
+                        {sharePct}%
+                      </span>
                     </div>
-                    <span className="w-10 text-right font-bold text-gray-900 text-[11px]">
-                      {c.total.toLocaleString("en-IN")}
-                    </span>
+                    <div className="w-16 text-right flex items-center justify-end gap-1 flex-shrink-0">
+                      <span className="font-bold text-gray-900 text-[11px]">
+                        {c.total.toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#7A0E2E] bg-rose-50 px-1 py-0.2 rounded border border-rose-200/60">
+                        {Math.round((c.total / totalAll) * 100)}%
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -1109,9 +1462,22 @@ const Dashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           {/* 1. City Expansion Opportunity (5 cols) */}
           <div className="lg:col-span-5 bg-white p-4 rounded-2xl border border-gray-200/90 shadow-sm">
-            <h2 className="text-sm font-black text-gray-900 tracking-tight m-0 mb-3">
-              City Expansion Opportunity
-            </h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-black text-gray-900 tracking-tight m-0">
+                City Expansion Opportunity
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalSearch("");
+                  setViewAllModal("city_expansion");
+                }}
+                className="text-xs font-bold text-[#7A0E2E] hover:text-[#68091D] flex items-center gap-0.5 bg-rose-50 px-2 py-1 rounded-md border border-rose-200/60 transition-colors"
+              >
+                <span>View All ({cityExpansion.length})</span>
+                <ChevronRight size={13} />
+              </button>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -1126,7 +1492,7 @@ const Dashboard = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {cityExpansion.map((row, idx) => (
+                  {cityExpansion.slice(0, 5).map((row, idx) => (
                     <tr key={idx} className="hover:bg-gray-50/70">
                       <td className="py-2.5 pr-2 font-bold text-gray-900">
                         {row.city}
@@ -1157,12 +1523,25 @@ const Dashboard = () => {
 
           {/* 2. Top Performing Cities (Properties) (3 cols) */}
           <div className="lg:col-span-3 bg-white p-4 rounded-2xl border border-gray-200/90 shadow-sm flex flex-col justify-between">
-            <h2 className="text-sm font-black text-gray-900 tracking-tight m-0 mb-3">
-              Top Performing Cities (Properties)
-            </h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-black text-gray-900 tracking-tight m-0">
+                Top Performing Cities
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalSearch("");
+                  setViewAllModal("top_cities");
+                }}
+                className="text-xs font-bold text-[#7A0E2E] hover:text-[#68091D] flex items-center gap-0.5 bg-rose-50 px-2 py-1 rounded-md border border-rose-200/60 transition-colors"
+              >
+                <span>View All ({topPerformingCities.length})</span>
+                <ChevronRight size={13} />
+              </button>
+            </div>
 
             <div className="space-y-3 my-auto">
-              {topPerformingCities.map((item, idx) => {
+              {topPerformingCities.slice(0, 5).map((item, idx) => {
                 const maxProps = Math.max(
                   ...topPerformingCities.map((c) => c.properties || 1),
                   1
@@ -1199,13 +1578,21 @@ const Dashboard = () => {
               <h2 className="text-sm font-black text-gray-900 tracking-tight m-0">
                 User Conversion Funnel
               </h2>
-              <select className="text-[11px] font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 focus:outline-none cursor-pointer">
-                <option>Last 6 Months</option>
-              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalSearch("");
+                  setViewAllModal("conversion_funnel");
+                }}
+                className="text-xs font-bold text-[#7A0E2E] hover:text-[#68091D] flex items-center gap-0.5 bg-rose-50 px-2 py-1 rounded-md border border-rose-200/60 transition-colors"
+              >
+                <span>View All ({conversionFunnel.length})</span>
+                <ChevronRight size={13} />
+              </button>
             </div>
 
             <div className="space-y-2.5 my-auto">
-              {conversionFunnel.map((item, idx) => {
+              {conversionFunnel.slice(0, 5).map((item, idx) => {
                 const barWidth = Math.min(Math.max(item.percentage, 8), 100);
                 return (
                   <div key={idx} className="flex items-center gap-2.5 text-xs">
@@ -1237,6 +1624,9 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
+
+      {/* View All Popups Modal */}
+      {renderViewAllModal()}
     </div>
   );
 };

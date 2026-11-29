@@ -1,4 +1,5 @@
 import { EP } from '../../Api/endpoints';
+import Swal from 'sweetalert2';
 import React, {
   useState,
   useEffect,
@@ -12,7 +13,6 @@ import { useLoadScript, Autocomplete } from "@react-google-maps/api";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPhone,
-  faCog,
   faMapMarkerAlt,
   faInfoCircle,
   faEnvelope,
@@ -21,8 +21,6 @@ import {
   faCheckCircle,
   faExclamationTriangle,
   faSlidersH,
-  faBuilding,
-  faGlobe,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   faLinkedin,
@@ -51,6 +49,7 @@ const GeneralSetting = () => {
     free_project_post_count: "",
     contact: "",
     emaild_id: "",
+    whatsapp: "",
     address: "",
     latitude: "",
     longitude: "",
@@ -91,6 +90,7 @@ const GeneralSetting = () => {
             free_project_post_count: setting.free_project_post_count ?? "",
             contact: setting.contact ?? "",
             emaild_id: setting.emaild_id ?? "",
+            whatsapp: setting.whatsapp ?? "",
             address: setting.address ?? "",
             latitude: setting.latitude ?? "",
             longitude: setting.longitude ?? "",
@@ -149,7 +149,7 @@ const GeneralSetting = () => {
         formDataToSubmit.append(key, formData[key] ?? "");
       });
 
-      await axios.post(
+      const response = await axios.post(
         `${EP.CUST_API_ADD_SETTING}`,
         formDataToSubmit,
         {
@@ -159,11 +159,38 @@ const GeneralSetting = () => {
         }
       );
 
-      setSuccess("Platform settings updated successfully!");
-      setTimeout(() => setSuccess(""), 4000);
+      if (response?.data?.status === 1 || response?.status === 200) {
+        const msg = response?.data?.msg || "Platform settings updated successfully!";
+        setSuccess(msg);
+        Swal.fire({
+          icon: "success",
+          title: "Settings Saved!",
+          text: msg,
+          confirmButtonColor: "#7A0E2E",
+          timer: 3000,
+          timerProgressBar: true,
+        });
+        setTimeout(() => setSuccess(""), 5000);
+      } else {
+        const errMsg = response?.data?.msg || "Failed to update platform settings.";
+        setError(errMsg);
+        Swal.fire({
+          icon: "error",
+          title: "Save Failed",
+          text: errMsg,
+          confirmButtonColor: "#7A0E2E",
+        });
+      }
     } catch (err) {
       console.error("Error updating settings:", err);
-      setError("There was an error updating the settings!");
+      const errMsg = err.response?.data?.msg || "There was an error updating the settings!";
+      setError(errMsg);
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: errMsg,
+        confirmButtonColor: "#7A0E2E",
+      });
     } finally {
       setSaving(false);
     }
@@ -363,7 +390,7 @@ const GeneralSetting = () => {
             </p>
 
             <div className="row g-3">
-              <div className="col-12 col-md-6">
+              <div className="col-12 col-md-4">
                 <label htmlFor="contact" className="form-label small fw-semibold text-dark">
                   <FontAwesomeIcon icon={faPhone} className="me-1.5 text-muted" /> Official Phone Number
                 </label>
@@ -379,7 +406,22 @@ const GeneralSetting = () => {
                 />
               </div>
 
-              <div className="col-12 col-md-6">
+              <div className="col-12 col-md-4">
+                <label htmlFor="whatsapp" className="form-label small fw-semibold text-dark">
+                  <FontAwesomeIcon icon={faPhone} className="me-1.5 text-success" /> WhatsApp Support Number
+                </label>
+                <input
+                  id="whatsapp"
+                  type="text"
+                  className="form-control rounded-3 shadow-none"
+                  style={{ borderColor: "#CBD5E1", fontSize: "13px" }}
+                  value={formData.whatsapp}
+                  onChange={handleChange}
+                  placeholder="+91 8600199570 or wa.me link"
+                />
+              </div>
+
+              <div className="col-12 col-md-4">
                 <label htmlFor="emaild_id" className="form-label small fw-semibold text-dark">
                   <FontAwesomeIcon icon={faEnvelope} className="me-1.5 text-muted" /> Official Support Email
                 </label>
@@ -570,24 +612,40 @@ const GeneralSetting = () => {
 
           {/* Submit Action */}
           {canSave && (
-            <div className="d-flex justify-content-end gap-2 pt-2">
-              <Link
-                to={backPath}
-                className="btn btn-outline-secondary px-4 py-2 rounded-pill fw-semibold shadow-xs"
-                style={{ borderColor: "#CBD5E1", color: "#334155" }}
-              >
-                Cancel
-              </Link>
+            <div className="d-flex justify-content-between align-items-center pt-3 border-top mt-4 flex-wrap gap-2">
+              <div>
+                {success && (
+                  <span className="badge bg-success text-white px-3 py-2 rounded-pill fs-7 d-inline-flex align-items-center shadow-xs">
+                    <FontAwesomeIcon icon={faCheckCircle} className="me-1.5" />
+                    {success}
+                  </span>
+                )}
+                {error && (
+                  <span className="badge bg-danger text-white px-3 py-2 rounded-pill fs-7 d-inline-flex align-items-center shadow-xs">
+                    <FontAwesomeIcon icon={faExclamationTriangle} className="me-1.5" />
+                    {error}
+                  </span>
+                )}
+              </div>
+              <div className="d-flex gap-2">
+                <Link
+                  to={backPath}
+                  className="btn btn-outline-secondary px-4 py-2 rounded-pill fw-semibold shadow-xs"
+                  style={{ borderColor: "#CBD5E1", color: "#334155" }}
+                >
+                  Cancel
+                </Link>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="btn text-white px-4 py-2 rounded-pill fw-semibold shadow-sm transition d-inline-flex align-items-center"
-                style={{ backgroundColor: "#7A0E2E", borderColor: "#7A0E2E" }}
-              >
-                <FontAwesomeIcon icon={faSave} className={`me-2 ${saving ? "fa-spin" : ""}`} />
-                {saving ? "Saving Changes..." : "Save Settings"}
-              </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="btn text-white px-4 py-2 rounded-pill fw-semibold shadow-sm transition d-inline-flex align-items-center"
+                  style={{ backgroundColor: "#7A0E2E", borderColor: "#7A0E2E" }}
+                >
+                  <FontAwesomeIcon icon={faSave} className={`me-2 ${saving ? "fa-spin" : ""}`} />
+                  {saving ? "Saving Changes..." : "Save Settings"}
+                </button>
+              </div>
             </div>
           )}
         </form>

@@ -18,12 +18,15 @@ import {
   faBan,
   faLayerGroup,
   faCalendarAlt,
+  faUndo,
 } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router-dom";
 import { IoIosSearch, IoMdClose } from "react-icons/io";
 import Swal from "sweetalert2";
 import { MyContext } from "../../App";
 import { getAllowedCitiesFromSession } from "../../permissions/permissionConfig";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 
 const Projects = () => {
   const { can } = useContext(MyContext);
@@ -31,6 +34,12 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccessMessage] = useState("");
+
+  // Tab State: "active" | "trash"
+  const [activeTab, setActiveTab] = useState("active");
+  const [activeCount, setActiveCount] = useState(0);
+  const [trashCount, setTrashCount] = useState(0);
+  const [selectedProjectIds, setSelectedProjectIds] = useState([]);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -214,7 +223,10 @@ const Projects = () => {
       Number(resData.currentPage) ||
       fallbackPage;
 
-    return { list, totalPages, currentPage, totalCount };
+    const activeCount = resData.active_count !== undefined ? Number(resData.active_count) : undefined;
+    const trashCount = resData.trash_count !== undefined ? Number(resData.trash_count) : undefined;
+
+    return { list, totalPages, currentPage, totalCount, activeCount, trashCount };
   };
 
   const transformProjectItem = (item) => {
@@ -276,7 +288,8 @@ const Projects = () => {
   const fetchProjects = async (
     page = 1,
     useGetListing = false,
-    customPageSize = pageSize
+    customPageSize = pageSize,
+    tab = activeTab
   ) => {
     setIsFetching(true);
     setError("");
@@ -293,6 +306,7 @@ const Projects = () => {
       const formData = new FormData();
       formData.append("page", page.toString());
       formData.append("page_size", customPageSize.toString());
+      formData.append("is_trash", tab === "trash" ? "true" : "false");
 
       let endpoint = `${EP.CUST_API_GET_PROJECT_LIST_ADMIN}`;
       if (!useGetListing) {
@@ -330,6 +344,8 @@ const Projects = () => {
           page,
           customPageSize
         );
+        if (extracted.activeCount !== undefined) setActiveCount(extracted.activeCount);
+        if (extracted.trashCount !== undefined) setTrashCount(extracted.trashCount);
         if (extracted.list && extracted.list.length > 0) {
           rawList = extracted.list;
           totalPagesCount = extracted.totalPages;
@@ -343,8 +359,8 @@ const Projects = () => {
         );
       }
 
-      // 2. If primary had no data or failed, try get_project_list
-      if (rawList.length === 0 && useGetListing) {
+      // 2. If primary had no data or failed, try get_project_list (Only for active, never for trash)
+      if (rawList.length === 0 && useGetListing && tab === "active") {
         try {
           const res2 = await axios.post(
             `${EP?.CUST_API_GET_PROJECT_LIST || `${process.env.REACT_APP_API_BASE_URL}/cust_api/get_project_list`}`,
@@ -367,8 +383,8 @@ const Projects = () => {
         }
       }
 
-      // 3. Fallback to all_project_list
-      if (rawList.length === 0 && useGetListing) {
+      // 3. Fallback to all_project_list (Only for active, never for trash)
+      if (rawList.length === 0 && useGetListing && tab === "active") {
         try {
           const res3 = await axios.post(
             `${EP?.CUST_API_ALL_PROJECT_LIST || `${process.env.REACT_APP_API_BASE_URL}/cust_api/all_project_list`}`,
@@ -391,8 +407,8 @@ const Projects = () => {
         }
       }
 
-      // 4. Fallback to recently_posted_project (GET)
-      if (rawList.length === 0 && useGetListing && page === 1) {
+      // 4. Fallback to recently_posted_project (GET, only for active, never for trash)
+      if (rawList.length === 0 && useGetListing && page === 1 && tab === "active") {
         try {
           const res4 = await axios.get(
             `${EP?.API_RECENTLY_POSTED_PROJECT || `${process.env.REACT_APP_API_BASE_URL}/api/recently_posted_project`}`
@@ -408,8 +424,8 @@ const Projects = () => {
         }
       }
 
-      // 5. Fallback for search/filter if my_project_search_filter_admin returned empty
-      if (rawList.length === 0 && !useGetListing) {
+      // 5. Fallback for search/filter if my_project_search_filter_admin returned empty (Only for active)
+      if (rawList.length === 0 && !useGetListing && tab === "active") {
         try {
           const resFilter = await axios.post(
             `${EP.CUST_API_MY_PROJECT_SEARCH_FILTER}`,
@@ -509,7 +525,7 @@ const Projects = () => {
   const handlePageChange = (newPage) => {
     if (newPage < 1 || newPage > totalPages || newPage === currentPage || isFetching) return;
     setCurrentPage(newPage);
-    fetchProjects(newPage, !useFilterApi.current, pageSize);
+    fetchProjects(newPage, !useFilterApi.current, pageSize, activeTab);
     if (tableTopRef.current) {
       tableTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -519,7 +535,7 @@ const Projects = () => {
   const handlePageSizeChange = (newSize) => {
     setPageSize(newSize);
     setCurrentPage(1);
-    fetchProjects(1, !useFilterApi.current, newSize);
+    fetchProjects(1, !useFilterApi.current, newSize, activeTab);
   };
 
   // Approve / Disapprove Action Handler for Projects
@@ -582,69 +598,205 @@ const Projects = () => {
     }
   };
 
-  // Delete Action Handler with SweetAlert Confirmation
-  const handleDelete = async (projectId) => {
+  // Multi-select helpers for Projects
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      const ids = projects.map((p) => String(p._id || p.id)).filter(Boolean);
+      setSelectedProjectIds(Array.from(new Set([...selectedProjectIds, ...ids])));
+    } else {
+      const pageIds = new Set(projects.map((p) => String(p._id || p.id)));
+      setSelectedProjectIds(selectedProjectIds.filter((id) => !pageIds.has(id)));
+    }
+  };
+
+  const handleSelectProject = (e, projId) => {
+    e.stopPropagation();
+    setSelectedProjectIds((prev) =>
+      prev.includes(projId) ? prev.filter((id) => id !== projId) : [...prev, projId]
+    );
+  };
+
+  // Tab switch handler: "active" <-> "trash"
+  const handleTabSwitch = (newTab) => {
+    if (activeTab === newTab) return;
+    setActiveTab(newTab);
+    setCurrentPage(1);
+    setSelectedProjectIds([]);
+    fetchProjects(1, !useFilterApi.current, pageSize, newTab);
+  };
+
+  // Move to Trash (Soft Delete) Handler
+  const handleMoveToTrash = async (idsToTrash) => {
     if (!can("projects", "delete")) {
       Swal.fire({
         icon: "warning",
         title: "Access Restricted",
         text: "You do not have permission to delete projects.",
+        customClass: { popup: "compact-swal-modal" },
       });
       return;
     }
-
+    const count = idsToTrash.length;
     const confirm = await Swal.fire({
-      title: "Delete Project?",
-      text: "Are you sure you want to permanently delete this development project? This action cannot be undone.",
+      title: count === 1 ? "Move to Trash?" : `Move ${count} to Trash?`,
+      text: count === 1
+        ? "This project will be hidden from live listings, website, and mobile app. You can restore it anytime from Trash."
+        : `These ${count} projects will be hidden from live listings, website, and mobile app. You can restore them anytime from Trash.`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#7A0E2E",
       cancelButtonColor: "#64748B",
-      confirmButtonText: "Yes, delete it!",
+      confirmButtonText: count === 1 ? "Yes, Move to Trash" : `Yes, Move ${count} to Trash`,
       cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
     });
 
     if (!confirm.isConfirmed) return;
 
-    setActionLoadingId(projectId);
     try {
       const token = sessionStorage.getItem("token");
-      const response = await axios.delete(
-        `${EP.CUST_API_DELETE_PROJECT}`,
-        {
-          data: { project_id: projectId },
-          headers: { Authorization: `Token ${token}` },
-        }
-      );
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { project_id: idsToTrash[0] } : { project_ids: idsToTrash };
+      const response = await axios.post(`${EP.CUST_API_DELETE_PROJECT}`, payload, { headers });
 
       if (response.data.status === 1) {
-        setProjects((prev) => prev.filter((p) => p._id !== projectId));
-        setTotalCount((prev) => Math.max(0, prev - 1));
         Swal.fire({
           icon: "success",
-          title: "Deleted!",
-          text: "Project deleted successfully.",
+          title: "Moved to Trash!",
+          text: response.data.message || `${count} project(s) moved to trash.`,
           timer: 2000,
           showConfirmButton: false,
           toast: true,
           position: "top-end",
         });
+        setSelectedProjectIds([]);
+        fetchProjects(currentPage, !useFilterApi.current, pageSize, "active");
       } else {
         Swal.fire({
           icon: "error",
           title: "Failed",
-          text: response.data.detail || "Error deleting project.",
+          text: response.data.message || response.data.detail || "Error moving project to trash.",
+          customClass: { popup: "compact-swal-modal" },
         });
       }
     } catch (err) {
-      console.error("Error deleting project", err);
+      console.error("Error moving project to trash:", err);
       Swal.fire({
         icon: "error",
         title: "Error",
-        text: err.response?.data?.detail || "Error deleting project.",
+        text: err.response?.data?.message || err.response?.data?.detail || "Error moving project to trash.",
+        customClass: { popup: "compact-swal-modal" },
       });
-    } finally {
-      setActionLoadingId(null);
+    }
+  };
+
+  // Restore Project from Trash Handler
+  const handleRestore = async (idsToRestore) => {
+    const count = idsToRestore.length;
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Restore Project?" : `Restore ${count} Projects?`,
+      text: count === 1
+        ? "This project will be restored to active listings and visible live again."
+        : `These ${count} projects will be restored to active listings and visible live again.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Restore" : `Yes, Restore ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      const token = sessionStorage.getItem("token");
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { project_id: idsToRestore[0] } : { project_ids: idsToRestore };
+      const response = await axios.post(`${EP.CUST_API_RESTORE_PROJECT}`, payload, { headers });
+
+      if (response.data.status === 1) {
+        Swal.fire({
+          icon: "success",
+          title: "Restored!",
+          text: response.data.message || `${count} project(s) restored.`,
+          timer: 2000,
+          showConfirmButton: false,
+          toast: true,
+          position: "top-end",
+        });
+        setSelectedProjectIds([]);
+        fetchProjects(currentPage, !useFilterApi.current, pageSize, "trash");
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Failed",
+          text: response.data.message || "Failed to restore project.",
+          customClass: { popup: "compact-swal-modal" },
+        });
+      }
+    } catch (err) {
+      console.error("Error restoring project:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.message || "Error restoring project.",
+        customClass: { popup: "compact-swal-modal" },
+      });
+    }
+  };
+
+  // Permanently Delete Project Handler
+  const handlePermanentDelete = async (idsToDelete) => {
+    const count = idsToDelete.length;
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Delete Permanently?" : `Delete ${count} Permanently?`,
+      text: "This action cannot be undone! The project will be permanently deleted from the database.",
+      icon: "error",
+      showCancelButton: true,
+      confirmButtonColor: "#DC2626",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Delete" : `Yes, Delete ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      const token = sessionStorage.getItem("token");
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { project_id: idsToDelete[0] } : { project_ids: idsToDelete };
+      const response = await axios.post(`${EP.CUST_API_PERMANENT_DELETE_PROJECT}`, payload, { headers });
+
+      if (response.data.status === 1) {
+        Swal.fire({
+          icon: "success",
+          title: "Permanently Deleted!",
+          text: response.data.message || `${count} project(s) deleted permanently.`,
+          timer: 2000,
+          showConfirmButton: false,
+          toast: true,
+          position: "top-end",
+        });
+        setSelectedProjectIds([]);
+        fetchProjects(currentPage, !useFilterApi.current, pageSize, "trash");
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Failed",
+          text: response.data.message || "Failed to permanently delete project.",
+          customClass: { popup: "compact-swal-modal" },
+        });
+      }
+    } catch (err) {
+      console.error("Error permanently deleting project:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.message || "Error permanently deleting project.",
+        customClass: { popup: "compact-swal-modal" },
+      });
     }
   };
 
@@ -988,21 +1140,60 @@ const Projects = () => {
               <FontAwesomeIcon icon={faBuilding} style={{ fontSize: "18px" }} />
             </div>
             <div>
-              <div className="d-flex align-items-center gap-2">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
                 <h4 className="fw-bold text-dark mb-0" style={{ fontSize: "19px" }}>
                   Builder Projects
                 </h4>
-                <span
-                  className="badge rounded-pill fw-semibold"
-                  style={{
-                    backgroundColor: "rgba(122, 14, 46, 0.08)",
-                    color: "#7A0E2E",
-                    fontSize: "12px",
-                    padding: "4px 9px",
-                  }}
+                {/* Active vs Trash Tab Switcher */}
+                <div
+                  className="btn-group ms-2 p-0.5 rounded-3 border"
+                  style={{ backgroundColor: "#F1F5F9", borderColor: "#E2E8F0" }}
+                  role="group"
                 >
-                  {totalCount} Total
-                </span>
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch("active")}
+                    className={`btn btn-sm text-xs font-semibold py-1 px-3 rounded-2 transition-all ${
+                      activeTab === "active"
+                        ? "bg-white text-dark shadow-xs border"
+                        : "text-muted border-0 bg-transparent"
+                    }`}
+                  >
+                    Active Projects
+                    <span
+                      className={`badge ms-1.5 rounded-pill ${
+                        activeTab === "active" ? "text-white" : "bg-light text-secondary border"
+                      }`}
+                      style={{
+                        backgroundColor: activeTab === "active" ? "#7A0E2E" : undefined,
+                        fontSize: "10.5px",
+                      }}
+                    >
+                      {activeCount || (activeTab === "active" ? totalCount : 0)}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch("trash")}
+                    className={`btn btn-sm text-xs font-semibold py-1 px-3 rounded-2 transition-all ${
+                      activeTab === "trash"
+                        ? "bg-white text-danger shadow-xs border"
+                        : "text-muted border-0 bg-transparent"
+                    }`}
+                  >
+                    <FontAwesomeIcon icon={faTrash} className="me-1 text-danger" style={{ fontSize: "10px" }} />
+                    Trash
+                    <span
+                      className={`badge ms-1.5 rounded-pill ${
+                        activeTab === "trash" ? "bg-danger text-white" : "bg-light text-secondary border"
+                      }`}
+                      style={{ fontSize: "10.5px" }}
+                    >
+                      {trashCount || (activeTab === "trash" ? totalCount : 0)}
+                    </span>
+                  </button>
+                </div>
               </div>
               <span className="text-muted" style={{ fontSize: "12.5px" }}>
                 Browse, filter, approve, disapprove, and manage all builder development projects
@@ -1046,7 +1237,7 @@ const Projects = () => {
           </div>
         </div>
 
-        {/* Scoped CSS to ensure horizontal scrollbar is completely hidden across all browsers */}
+        {/* Scoped CSS to ensure horizontal scrollbar is completely hidden across all browsers and compact Swal modal */}
         <style>{`
           .no-scrollbar::-webkit-scrollbar,
           .filter-horizontal-scroll::-webkit-scrollbar {
@@ -1060,21 +1251,57 @@ const Projects = () => {
             -ms-overflow-style: none !important;
             scrollbar-width: none !important;
           }
+          .swal2-popup.compact-swal-modal {
+            width: 360px !important;
+            max-width: 90vw !important;
+            padding: 18px 16px !important;
+            border-radius: 18px !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15) !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-icon {
+            width: 44px !important;
+            height: 44px !important;
+            margin: 6px auto 10px !important;
+            border-width: 3px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-icon .swal2-icon-content {
+            font-size: 24px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-title {
+            font-size: 15.5px !important;
+            font-weight: 700 !important;
+            color: #111827 !important;
+            padding: 0 !important;
+            margin-bottom: 5px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-html-container {
+            font-size: 12px !important;
+            color: #4B5563 !important;
+            line-height: 1.45 !important;
+            margin: 0 !important;
+            padding: 0 4px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-actions {
+            margin-top: 14px !important;
+            gap: 8px !important;
+            width: 100% !important;
+            justify-content: center !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-actions button {
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            padding: 6px 14px !important;
+            border-radius: 8px !important;
+            margin: 0 !important;
+          }
         `}</style>
 
-        {/* Sleek, Professional Compact Filter Toolbar */}
+        {/* Sleek, Professional Compact Filter Toolbar with Scroll Arrows */}
         <div
           className="p-2.5 rounded-3 mb-3 border bg-light-subtle shadow-xs"
           style={{ borderColor: "#E2E8F0" }}
         >
-          <div
-            className="d-flex flex-nowrap align-items-center gap-2 overflow-x-auto filter-horizontal-scroll no-scrollbar scrollbar-none"
-            style={{
-              scrollbarWidth: "none",
-              msOverflowStyle: "none",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="8px" btnHeight="36px">
             {/* 01 Global Search */}
             <div className="position-relative" style={{ flex: "1 1 160px", minWidth: "140px" }}>
               <IoIosSearch
@@ -1313,7 +1540,7 @@ const Projects = () => {
                 <span>Reset</span>
               </button>
             )}
-          </div>
+          </HorizontalScrollContainer>
 
           {priceError && (
             <p className="text-danger small mb-0 mt-2 fw-semibold">
@@ -1386,30 +1613,117 @@ const Projects = () => {
         {/* Empty State */}
         {!loading && projects.length === 0 && (
           <div className="text-center py-5 border rounded-4 bg-light my-3">
-            <div className="display-6 mb-2">🏗️</div>
-            <h5 className="fw-bold text-dark mb-1">No Projects Found</h5>
-            <p className="text-muted small mb-3">
-              {hasActiveFilters
-                ? "No projects match your current filter selection. Try adjusting or resetting filters."
-                : "There are currently no development projects in the portfolio."}
-            </p>
-            {hasActiveFilters ? (
+            {activeTab === "trash" ? (
+              <div className="py-2">
+                <div
+                  className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                  style={{ width: "54px", height: "54px", backgroundColor: "rgba(220, 38, 38, 0.08)" }}
+                >
+                  <FontAwesomeIcon icon={faTrash} className="text-danger" style={{ fontSize: "20px" }} />
+                </div>
+                <h5 className="fw-bold text-dark mb-1" style={{ fontSize: "17px" }}>Trash is Empty</h5>
+                <p className="text-muted small mb-3" style={{ maxWidth: "400px", margin: "0 auto" }}>
+                  There are no deleted projects in Trash. When you move a project to trash, it will appear here and can be restored anytime.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleTabSwitch("active")}
+                  className="btn btn-sm text-white px-3.5 py-1.5 rounded-pill fw-semibold shadow-xs"
+                  style={{ backgroundColor: "#7A0E2E", fontSize: "12px" }}
+                >
+                  View Active Projects
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="display-6 mb-2">🏗️</div>
+                <h5 className="fw-bold text-dark mb-1">No Projects Found</h5>
+                <p className="text-muted small mb-3">
+                  {hasActiveFilters
+                    ? "No projects match your current filter selection. Try adjusting or resetting filters."
+                    : "There are currently no development projects in the portfolio."}
+                </p>
+                {hasActiveFilters ? (
+                  <button
+                    onClick={handleClearFilters}
+                    className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-pill fw-semibold me-2"
+                  >
+                    Reset Filters
+                  </button>
+                ) : can("projects", "add") ? (
+                  <button
+                    onClick={() => navigate("/add-project")}
+                    className="btn btn-sm text-white px-3 py-1.5 rounded-pill fw-semibold"
+                    style={{ backgroundColor: "#7A0E2E" }}
+                  >
+                    <FontAwesomeIcon icon={faPlus} className="me-1" />
+                    Add First Project
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            BULK ACTION BAR FOR PROJECTS
+        ========================================================================== */}
+        {selectedProjectIds.length > 0 && (
+          <div className="d-flex flex-wrap justify-content-between align-items-center p-2.5 px-3 mb-3 rounded-3 shadow-xs border bg-white" style={{ borderColor: "#FCA5A5" }}>
+            <div className="d-flex align-items-center gap-2">
+              <span className="badge rounded-pill text-xs font-semibold px-2 py-1 text-white" style={{ backgroundColor: "#7A0E2E" }}>
+                {selectedProjectIds.length} Selected
+              </span>
+              <span className="text-muted small" style={{ fontSize: "12px" }}>
+                {activeTab === "active"
+                  ? "Move selected projects to Trash (hidden from live site & mobile app)."
+                  : "Restore selected projects to active listings or permanently delete."}
+              </span>
+            </div>
+            <div className="d-flex align-items-center gap-2 mt-2 mt-sm-0">
               <button
-                onClick={handleClearFilters}
-                className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-pill fw-semibold me-2"
+                type="button"
+                onClick={() => setSelectedProjectIds([])}
+                className="btn btn-sm btn-light border text-muted px-2.5 py-1"
+                style={{ fontSize: "11.5px", borderRadius: "8px" }}
               >
-                Reset Filters
+                Deselect
               </button>
-            ) : can("projects", "add") ? (
-              <button
-                onClick={() => navigate("/add-project")}
-                className="btn btn-sm text-white px-3 py-1.5 rounded-pill fw-semibold"
-                style={{ backgroundColor: "#7A0E2E" }}
-              >
-                <FontAwesomeIcon icon={faPlus} className="me-1" />
-                Add First Project
-              </button>
-            ) : null}
+              {activeTab === "active" ? (
+                can("projects", "delete") && (
+                  <button
+                    type="button"
+                    onClick={() => handleMoveToTrash(selectedProjectIds)}
+                    className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px", backgroundColor: "#7A0E2E", borderColor: "#7A0E2E" }}
+                  >
+                    <FontAwesomeIcon icon={faTrash} style={{ fontSize: "10px" }} />
+                    <span>Move to Trash ({selectedProjectIds.length})</span>
+                  </button>
+                )
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(selectedProjectIds)}
+                    className="btn btn-sm btn-success text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px" }}
+                  >
+                    <FontAwesomeIcon icon={faUndo} style={{ fontSize: "10px" }} />
+                    <span>Restore Selected ({selectedProjectIds.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePermanentDelete(selectedProjectIds)}
+                    className="btn btn-sm btn-danger text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px" }}
+                  >
+                    <FontAwesomeIcon icon={faTrash} style={{ fontSize: "10px" }} />
+                    <span>Permanently Delete ({selectedProjectIds.length})</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -1417,10 +1731,11 @@ const Projects = () => {
             TABULAR FORMAT (DEFAULT USER REQUEST)
         ========================================================================== */}
         {!loading && projects.length > 0 && (
-          <div
-            className="table-responsive rounded-3 border position-relative"
-            style={{ borderColor: "#E2E8F0" }}
-          >
+          <StickyTableWrapper className="mt-3">
+            <div
+              className="table-responsive rounded-3 border position-relative"
+              style={{ borderColor: "#E2E8F0" }}
+            >
             {/* Overlay loading indicator when changing pages */}
             {isFetching && (
               <div
@@ -1446,6 +1761,21 @@ const Projects = () => {
                   className="text-muted text-uppercase fw-bold"
                   style={{ fontSize: "11px", letterSpacing: "0.5px" }}
                 >
+                  <th style={{ width: "40px" }} className="py-3 px-2 text-center">
+                    <input
+                      type="checkbox"
+                      className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                      style={{ width: "16px", height: "16px" }}
+                      checked={
+                        projects.length > 0 &&
+                        projects.every((p) =>
+                          selectedProjectIds.includes(String(p._id || p.id))
+                        )
+                      }
+                      onChange={handleSelectAll}
+                      title="Select All Projects on Current Page"
+                    />
+                  </th>
                   <th
                     style={{ width: "55px" }}
                     className="py-3 px-3 text-center"
@@ -1506,6 +1836,17 @@ const Projects = () => {
                       className="transition hover:bg-slate-50/60"
                       style={{ borderBottom: "1px solid #F1F5F9" }}
                     >
+                      {/* Checkbox */}
+                      <td className="px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                          style={{ width: "16px", height: "16px" }}
+                          checked={selectedProjectIds.includes(String(projectId))}
+                          onChange={(e) => handleSelectProject(e, String(projectId))}
+                        />
+                      </td>
+
                       {/* Serial Number */}
                       <td className="px-3 text-center text-muted fw-bold small">
                         <span className="badge bg-light text-secondary border px-2 py-1">
@@ -1716,85 +2057,117 @@ const Projects = () => {
                         )}
                       </td>
 
-                      {/* Actions: Approve, Disapprove, Edit, Delete */}
+                      {/* Actions */}
                       <td className="py-3 px-3 text-center">
                         <div className="d-flex align-items-center justify-content-center gap-1.5">
-                          {/* Approve Button */}
-                          <button
-                            type="button"
-                            className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
-                              isApproved
-                                ? "btn-success text-white"
-                                : "btn-outline-success"
-                            }`}
-                            style={{ fontSize: "11px" }}
-                            onClick={() =>
-                              handleUpdateApproval(projectId, "Approved")
-                            }
-                            disabled={isActionLoading || isApproved}
-                            title={
-                              isApproved
-                                ? "Already Approved"
-                                : "Approve this project"
-                            }
-                          >
-                            <FontAwesomeIcon icon={faCheck} />
-                            <span>Approve</span>
-                          </button>
+                          {activeTab === "active" ? (
+                            <>
+                              {/* Approve Button */}
+                              <button
+                                type="button"
+                                className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
+                                  isApproved
+                                    ? "btn-success text-white"
+                                    : "btn-outline-success"
+                                }`}
+                                style={{ fontSize: "11px" }}
+                                onClick={() =>
+                                  handleUpdateApproval(projectId, "Approved")
+                                }
+                                disabled={isActionLoading || isApproved}
+                                title={
+                                  isApproved
+                                    ? "Already Approved"
+                                    : "Approve this project"
+                                }
+                              >
+                                <FontAwesomeIcon icon={faCheck} />
+                                <span>Approve</span>
+                              </button>
 
-                          {/* Disapprove Button */}
-                          <button
-                            type="button"
-                            className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
-                              isDisapproved
-                                ? "btn-danger text-white"
-                                : "btn-outline-danger"
-                            }`}
-                            style={{ fontSize: "11px" }}
-                            onClick={() =>
-                              handleUpdateApproval(projectId, "Disapproved")
-                            }
-                            disabled={isActionLoading || isDisapproved}
-                            title={
-                              isDisapproved
-                                ? "Already Disapproved"
-                                : "Disapprove this project"
-                            }
-                          >
-                            <FontAwesomeIcon icon={faBan} />
-                            <span>Disapprove</span>
-                          </button>
+                              {/* Disapprove Button */}
+                              <button
+                                type="button"
+                                className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
+                                  isDisapproved
+                                    ? "btn-danger text-white"
+                                    : "btn-outline-danger"
+                                }`}
+                                style={{ fontSize: "11px" }}
+                                onClick={() =>
+                                  handleUpdateApproval(projectId, "Disapproved")
+                                }
+                                disabled={isActionLoading || isDisapproved}
+                                title={
+                                  isDisapproved
+                                    ? "Already Disapproved"
+                                    : "Disapprove this project"
+                                }
+                              >
+                                <FontAwesomeIcon icon={faBan} />
+                                <span>Disapprove</span>
+                              </button>
 
-                          {/* Edit Button */}
-                          {can("projects", "edit") && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
-                              style={{ fontSize: "11px" }}
-                              onClick={() =>
-                                navigate(`/update-project/${projectId}`)
-                              }
-                              disabled={isActionLoading}
-                              title="Edit Project"
-                            >
-                              <FontAwesomeIcon icon={faEdit} />
-                              <span>Edit</span>
-                            </button>
-                          )}
+                              {/* Edit Button */}
+                              {can("projects", "edit") && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                  style={{ fontSize: "11px" }}
+                                  onClick={() =>
+                                    navigate(`/update-project/${projectId}`)
+                                  }
+                                  disabled={isActionLoading}
+                                  title="Edit Project"
+                                >
+                                  <FontAwesomeIcon icon={faEdit} />
+                                  <span>Edit</span>
+                                </button>
+                              )}
 
-                          {/* Delete Button */}
-                          {can("projects", "delete") && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
-                              style={{ fontSize: "11px" }}
-                              onClick={() => handleDelete(projectId)}
-                              disabled={isActionLoading}
-                              title="Delete Project"
-                            >
-                              <FontAwesomeIcon icon={faTrash} />
-                              <span>Delete</span>
-                            </button>
+                              {/* Move to Trash Button */}
+                              {can("projects", "delete") && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                  style={{ fontSize: "11px" }}
+                                  onClick={() => handleMoveToTrash([projectId])}
+                                  disabled={isActionLoading}
+                                  title="Move Project to Trash"
+                                >
+                                  <FontAwesomeIcon icon={faTrash} />
+                                  <span>Trash</span>
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {/* Restore Button */}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                style={{ fontSize: "11px" }}
+                                onClick={() => handleRestore([projectId])}
+                                disabled={isActionLoading}
+                                title="Restore Project from Trash"
+                              >
+                                <FontAwesomeIcon icon={faUndo} />
+                                <span>Restore</span>
+                              </button>
+
+                              {/* Permanently Delete Button */}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                style={{ fontSize: "11px" }}
+                                onClick={() => handlePermanentDelete([projectId])}
+                                disabled={isActionLoading}
+                                title="Permanently Delete Project"
+                              >
+                                <FontAwesomeIcon icon={faTrash} />
+                                <span>Delete</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -1804,6 +2177,7 @@ const Projects = () => {
               </tbody>
             </table>
           </div>
+          </StickyTableWrapper>
         )}
 
         {/* =========================================================================

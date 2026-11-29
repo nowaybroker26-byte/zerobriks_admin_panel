@@ -1,5 +1,5 @@
 import { EP, API_BASE_URL } from '../../Api/endpoints';
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   X,
@@ -149,8 +149,6 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
     }
   };
 
-  if (!isOpen) return null;
-
   const data = trackingData || {};
   const u = data.user || user || {};
   const stats = data.stats || {
@@ -202,6 +200,148 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
     if (lower.includes("nri")) return "NRI Client";
     return raw || "Property Owner";
   })();
+
+  const userTypeLower = String(u.user_type || u.type || "").trim().toLowerCase();
+  const isBuyer = userTypeLower.includes("buyer") || userTypeLower.includes("tenant") || userTypeLower.includes("pg");
+  const isOwner = userTypeLower.includes("owner");
+  const isBuilder = userTypeLower.includes("builder") || userTypeLower.includes("developer");
+
+  // Keep activeTab on a valid visible tab if the user's role hides it
+  useEffect(() => {
+    if (isBuyer && (activeTab === "properties" || activeTab === "projects")) {
+      setActiveTab("overview");
+    } else if (isOwner && activeTab === "projects") {
+      setActiveTab("overview");
+    }
+  }, [isBuyer, isOwner, activeTab]);
+
+  // Dynamic KPI Counter Cards:
+  // - Buyer: Hide "Properties" and "Projects" (Buyer only sends leads / enquiries)
+  // - Owner: Hide "Projects" (Owners only post properties)
+  // - Builder: Show both Properties and Projects
+  const visibleMetricCards = useMemo(() => {
+    const cards = [];
+
+    // Properties: visible for Owner, Builder, etc. (hidden for Buyer / Tenant)
+    if (!isBuyer) {
+      cards.push({
+        tab: "properties",
+        label: "Properties",
+        count: stats.total_properties,
+        linkText: "View All",
+        icon: Home,
+        iconStyle: "bg-rose-50 text-[#9E1C2E]",
+      });
+    }
+
+    // Projects: visible ONLY for Builder / Developer (hidden for Buyer and Owner)
+    if (isBuilder) {
+      cards.push({
+        tab: "projects",
+        label: "Projects",
+        count: stats.total_projects,
+        linkText: "View All",
+        icon: FolderKanban,
+        iconStyle: "bg-amber-50 text-amber-600",
+      });
+    }
+
+    // Active Plans
+    cards.push({
+      tab: "plans",
+      label: "Active Plans",
+      count: stats.active_plans || stats.total_plans,
+      linkText: "View Plans",
+      icon: FileText,
+      iconStyle: "bg-amber-50 text-[#D49B35]",
+    });
+
+    // Buyer Leads
+    cards.push({
+      tab: "leads",
+      label: "Buyer Leads",
+      count: stats.total_leads,
+      linkText: "View Leads",
+      icon: Users,
+      iconStyle: "bg-blue-50 text-blue-600",
+    });
+
+    // Enquiries
+    cards.push({
+      tab: "enquiries",
+      label: "Enquiries",
+      count: stats.total_enquiries,
+      linkText: "View Enquiries",
+      icon: MessageSquare,
+      iconStyle: "bg-indigo-50 text-indigo-600",
+    });
+
+    return cards;
+  }, [isBuyer, isBuilder, stats]);
+
+  // Dynamic Navigation Tabs Bar:
+  // - Buyer: Hide "Posted Properties" and "Posted Projects"
+  // - Owner: Hide "Posted Projects"
+  // - Builder: Show all
+  const visibleTabs = useMemo(() => {
+    const tabs = [
+      {
+        id: "overview",
+        label: "Overview & Contact",
+        icon: Home,
+      },
+    ];
+
+    // Posted Properties: hidden for Buyer/Tenant
+    if (!isBuyer) {
+      tabs.push({
+        id: "properties",
+        label: `Posted Properties (${stats.total_properties})`,
+        icon: Building2,
+      });
+    }
+
+    // Posted Projects: visible ONLY for Builder / Developer
+    if (isBuilder) {
+      tabs.push({
+        id: "projects",
+        label: `Posted Projects (${stats.total_projects})`,
+        icon: FolderKanban,
+      });
+    }
+
+    tabs.push(
+      {
+        id: "plans",
+        label: `Purchased Plans (${stats.total_plans})`,
+        icon: CreditCard,
+      },
+      {
+        id: "leads",
+        label: `Buyer Leads (${stats.total_leads})`,
+        icon: Users,
+      },
+      {
+        id: "enquiries",
+        label: `Enquiries Received (${stats.total_enquiries})`,
+        icon: MessageSquare,
+      },
+      {
+        id: "history",
+        label: "Activity History",
+        icon: Clock,
+      },
+      {
+        id: "kyc",
+        label: "Documents & KYC",
+        icon: FileText,
+      }
+    );
+
+    return tabs;
+  }, [isBuyer, isBuilder, stats]);
+
+  if (!isOpen) return null;
 
   // Split member_since into date and time parts if formatted with comma
   const createdParts = (u.created_at || "26 Jul 2026, 10:15 AM").split(",");
@@ -520,51 +660,18 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
         </div>
 
         {/* =========================================================================
-            ROW 3: 5 TOP METRIC COUNTER CARDS (Horizontal Icon + Stats Layout)
+            ROW 3: TOP METRIC COUNTER CARDS (Role-Based Visibility)
         ========================================================================= */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-3">
-          {[
-            {
-              tab: "properties",
-              label: "Properties",
-              count: stats.total_properties,
-              linkText: "View All",
-              icon: Home,
-              iconStyle: "bg-rose-50 text-[#9E1C2E]",
-            },
-            {
-              tab: "projects",
-              label: "Projects",
-              count: stats.total_projects,
-              linkText: "View All",
-              icon: FolderKanban,
-              iconStyle: "bg-amber-50 text-amber-600",
-            },
-            {
-              tab: "plans",
-              label: "Active Plans",
-              count: stats.active_plans || stats.total_plans,
-              linkText: "View Plans",
-              icon: FileText,
-              iconStyle: "bg-amber-50 text-[#D49B35]",
-            },
-            {
-              tab: "leads",
-              label: "Buyer Leads",
-              count: stats.total_leads,
-              linkText: "View Leads",
-              icon: Users,
-              iconStyle: "bg-blue-50 text-blue-600",
-            },
-            {
-              tab: "enquiries",
-              label: "Enquiries",
-              count: stats.total_enquiries,
-              linkText: "View Enquiries",
-              icon: MessageSquare,
-              iconStyle: "bg-indigo-50 text-indigo-600",
-            },
-          ].map((item, idx) => {
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            visibleMetricCards.length === 3
+              ? "lg:grid-cols-3"
+              : visibleMetricCards.length === 4
+              ? "lg:grid-cols-4"
+              : "lg:grid-cols-5"
+          } gap-3 mb-3`}
+        >
+          {visibleMetricCards.map((item, idx) => {
             const IconComp = item.icon;
             return (
               <div
@@ -594,52 +701,11 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
         </div>
 
         {/* =========================================================================
-            ROW 4: SUB-NAVIGATION TABS BAR (Underline Active Style)
+            ROW 4: SUB-NAVIGATION TABS BAR (Role-Based Visibility)
         ========================================================================= */}
         <div className="bg-white rounded-xl border border-gray-200/90 px-4 mb-3.5 shadow-sm overflow-x-auto scrollbar-none">
           <div className="flex items-center gap-6 min-w-max">
-            {[
-              {
-                id: "overview",
-                label: "Overview & Contact",
-                icon: Home,
-              },
-              {
-                id: "properties",
-                label: `Posted Properties (${stats.total_properties})`,
-                icon: Building2,
-              },
-              {
-                id: "projects",
-                label: `Posted Projects (${stats.total_projects})`,
-                icon: FolderKanban,
-              },
-              {
-                id: "plans",
-                label: `Purchased Plans (${stats.total_plans})`,
-                icon: CreditCard,
-              },
-              {
-                id: "leads",
-                label: `Buyer Leads (${stats.total_leads})`,
-                icon: Users,
-              },
-              {
-                id: "enquiries",
-                label: `Enquiries Received (${stats.total_enquiries})`,
-                icon: MessageSquare,
-              },
-              {
-                id: "history",
-                label: "Activity History",
-                icon: Clock,
-              },
-              {
-                id: "kyc",
-                label: "Documents & KYC",
-                icon: FileText,
-              },
-            ].map((tab) => {
+            {visibleTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               const TabIcon = tab.icon;
               return (
@@ -1059,41 +1125,65 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
                   </div>
 
                   <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-gray-600 font-medium">
-                        <Building2 size={13} className="text-[#9E1C2E]" />
-                        <span>Posted Properties</span>
+                    {!isBuyer && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-gray-600 font-medium">
+                          <Building2 size={13} className="text-[#9E1C2E]" />
+                          <span>Posted Properties</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="font-black text-gray-900 w-6 text-right">
+                            {stats.total_properties}
+                          </span>
+                          <button
+                            onClick={() => setActiveTab("properties")}
+                            className="text-[11px] font-bold text-[#9E1C2E] hover:underline w-20 text-right"
+                          >
+                            View All →
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <span className="font-black text-gray-900 w-6 text-right">
-                          {stats.total_properties}
-                        </span>
-                        <button
-                          onClick={() => setActiveTab("properties")}
-                          className="text-[11px] font-bold text-[#9E1C2E] hover:underline w-20 text-right"
-                        >
-                          View All →
-                        </button>
-                      </div>
-                    </div>
+                    )}
 
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-gray-600 font-medium">
-                        <FolderKanban size={13} className="text-[#9E1C2E]" />
-                        <span>Posted Projects</span>
+                    {isBuilder && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-gray-600 font-medium">
+                          <FolderKanban size={13} className="text-[#9E1C2E]" />
+                          <span>Posted Projects</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="font-black text-gray-900 w-6 text-right">
+                            {stats.total_projects}
+                          </span>
+                          <button
+                            onClick={() => setActiveTab("projects")}
+                            className="text-[11px] font-bold text-[#9E1C2E] hover:underline w-20 text-right"
+                          >
+                            View All →
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <span className="font-black text-gray-900 w-6 text-right">
-                          {stats.total_projects}
-                        </span>
-                        <button
-                          onClick={() => setActiveTab("projects")}
-                          className="text-[11px] font-bold text-[#9E1C2E] hover:underline w-20 text-right"
-                        >
-                          View All →
-                        </button>
+                    )}
+
+                    {isBuyer && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-gray-600 font-medium">
+                          <Users size={13} className="text-blue-600" />
+                          <span>Buyer Leads Sent</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="font-black text-gray-900 w-6 text-right">
+                            {stats.total_leads}
+                          </span>
+                          <button
+                            onClick={() => setActiveTab("leads")}
+                            className="text-[11px] font-bold text-[#9E1C2E] hover:underline w-20 text-right"
+                          >
+                            View Leads →
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-gray-600 font-medium">
@@ -1256,7 +1346,7 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
         {/* =========================================================================
             TAB CONTENT 2: POSTED PROPERTIES (Clickable with Full Details Navigation)
         ========================================================================= */}
-        {activeTab === "properties" && (
+        {activeTab === "properties" && !isBuyer && (
           <div className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
               <h3 className="text-sm font-black text-gray-900 m-0">
@@ -1316,7 +1406,7 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
         {/* =========================================================================
             TAB CONTENT 3: POSTED PROJECTS (Clickable with Full Details Navigation)
         ========================================================================= */}
-        {activeTab === "projects" && (
+        {activeTab === "projects" && isBuilder && (
           <div className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
               <h3 className="text-sm font-black text-gray-900 m-0">

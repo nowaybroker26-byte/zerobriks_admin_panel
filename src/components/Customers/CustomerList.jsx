@@ -15,6 +15,7 @@ import {
   faFilter,
   faFilePdf,
   faFileExcel,
+  faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 
 import Swal from "sweetalert2";
@@ -23,6 +24,9 @@ import pdfMake from "pdfmake/build/pdfmake";
 import pdfFonts from "pdfmake/build/vfs_fonts";
 import { MyContext } from "../../App";
 import UserTrackingModal from "./UserTrackingModal";
+import { Users, User, Building2, UserCheck } from "lucide-react";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 
 // Initialize pdfMake fonts
 if (pdfFonts && pdfFonts.pdfMake) {
@@ -51,6 +55,17 @@ const parseApiDate = (value) => {
   const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(text);
   const date = new Date(hasZone ? text : `${text}Z`);
   return Number.isNaN(date.getTime()) ? null : date;
+};
+
+// Returns date string in IST formatted as "YYYY-MM-DD" for calendar comparisons
+const getIstDateString = (dateObj) => {
+  if (!dateObj || Number.isNaN(dateObj.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(dateObj);
 };
 
 const formatSignupDate = (value) => {
@@ -96,14 +111,21 @@ const getCustomerId = (customer) => {
 };
 
 const formatRegDate = (dateStr) => {
-  if (!dateStr) return "—";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return String(dateStr).slice(0, 10);
-  return d.toLocaleDateString("en-IN", {
+  const d = parseApiDate(dateStr);
+  if (!d) return { main: "—", sub: "" };
+  const main = new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
-  });
+    timeZone: "Asia/Kolkata",
+  }).format(d);
+  const time = new Intl.DateTimeFormat("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  }).format(d);
+  return { main, sub: `${time} IST` };
 };
 
 const CustomerList = () => {
@@ -118,6 +140,7 @@ const CustomerList = () => {
   const [copiedId, setCopiedId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
 
   // 7 Filter States as requested
   const [searchQuery, setSearchQuery] = useState("");
@@ -136,12 +159,20 @@ const CustomerList = () => {
   const [selectedUserForTracking, setSelectedUserForTracking] = useState(null);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
 
-  // Sync URL query params (?search=ZB-CU-2B379E&track=ZB-CU-2B379E)
+  // Sync URL query params (?search=ZB-CU-2B379E&type=Builder&track=ZB-CU-2B379E)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const q = params.get("search") || params.get("customer_id") || "";
     if (q) {
       setSearchQuery(q);
+    }
+    const uType = (params.get("user_type") || params.get("type") || "").trim().toLowerCase();
+    if (uType) {
+      if (uType.includes("owner")) setSelectedUserType("Property Owner");
+      else if (uType.includes("builder") || uType.includes("developer")) setSelectedUserType("Builder / Developer");
+      else if (uType.includes("buyer") || uType.includes("tenant")) setSelectedUserType("Buyer / Tenant");
+    } else {
+      setSelectedUserType("All");
     }
   }, [location.search]);
 
@@ -222,8 +253,240 @@ const CustomerList = () => {
     return Array.from(set).sort();
   }, [customers]);
 
-  // User type options as requested: Buyer / Tenant, Property Owner, Builder / Developer
-  const userTypeOptions = ["Buyer / Tenant", "Property Owner", "Builder / Developer"];
+
+  // Context-filtered customers: filtered by search, city, verification, account status, and registration date
+  // (Excludes selectedUserType so the 4 User Type cards dynamically show counts for the active context!)
+  const contextFilteredCustomers = useMemo(() => {
+    let result = [...customers];
+
+    // 1. Search Query (Customer ID, Name, Mobile Number, Email ID)
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      result = result.filter((c) => {
+        const cid = getCustomerId(c).toLowerCase();
+        const rawId = String(c._id || "").toLowerCase();
+        const name = String(c.full_name || "").toLowerCase();
+        const mobile = String(c.mobile_number || "").toLowerCase();
+        const email = String(c.email || "").toLowerCase();
+        return (
+          cid.includes(q) ||
+          rawId.includes(q) ||
+          name.includes(q) ||
+          mobile.includes(q) ||
+          email.includes(q)
+        );
+      });
+    }
+
+    // 2. City
+    if (selectedCity !== "All") {
+      result = result.filter((c) => {
+        const userCity = String(c.city || "").trim().toLowerCase();
+        return userCity === selectedCity.toLowerCase();
+      });
+    }
+
+    // 3. Verification Status
+    if (selectedVerification !== "All") {
+      result = result.filter((c) => {
+        const statusLower = String(c.status || "").trim().toLowerCase();
+        const isVerified = statusLower === "verified";
+        if (selectedVerification === "Verified") return isVerified;
+        if (selectedVerification === "Unverified") return !isVerified;
+        return true;
+      });
+    }
+
+    // 4. Account Status
+    if (selectedAccountStatus !== "All") {
+      result = result.filter((c) => {
+        const statusLower = String(c.status || "").trim().toLowerCase();
+        const isBlocked = statusLower === "block" || statusLower === "blocked";
+        const isInactive = Boolean(c.deleted_at) || statusLower === "inactive";
+        const isActive = !isBlocked && !isInactive;
+
+        if (selectedAccountStatus === "Blocked") return isBlocked;
+        if (selectedAccountStatus === "Inactive") return isInactive;
+        if (selectedAccountStatus === "Active") return isActive;
+        return true;
+      });
+    }
+
+    // 5. Registration Date
+    if (selectedDateRange !== "All") {
+      const now = new Date();
+      const todayIst = getIstDateString(now);
+
+      result = result.filter((c) => {
+        if (!c.created_at) return false;
+        const regDate = parseApiDate(c.created_at);
+        if (!regDate) return false;
+
+        const regIst = getIstDateString(regDate);
+
+        if (selectedDateRange === "today") {
+          return regIst === todayIst;
+        }
+        if (selectedDateRange === "last_7_days") {
+          const diffDays = Math.floor(
+            (now.getTime() - regDate.getTime()) / (24 * 60 * 60 * 1000)
+          );
+          return diffDays >= 0 && diffDays <= 7;
+        }
+        if (selectedDateRange === "last_30_days") {
+          const diffDays = Math.floor(
+            (now.getTime() - regDate.getTime()) / (24 * 60 * 60 * 1000)
+          );
+          return diffDays >= 0 && diffDays <= 30;
+        }
+        if (selectedDateRange === "custom") {
+          if (customStartDate) {
+            return regIst === customStartDate;
+          }
+          return true;
+        }
+        if (selectedDateRange === "date_range") {
+          if (customStartDate && regIst < customStartDate) return false;
+          if (customEndDate && regIst > customEndDate) return false;
+          return true;
+        }
+        return true;
+      });
+    }
+
+    return result;
+  }, [
+    customers,
+    searchQuery,
+    selectedCity,
+    selectedVerification,
+    selectedAccountStatus,
+    selectedDateRange,
+    customStartDate,
+    customEndDate,
+  ]);
+
+  // User Counts by Type: dynamically calculated based on current context filters (e.g. Today, City, Status)
+  const userCounts = useMemo(() => {
+    let total = contextFilteredCustomers.length;
+    let buyerTenant = 0;
+    let propertyOwner = 0;
+    let builderDeveloper = 0;
+
+    contextFilteredCustomers.forEach((c) => {
+      const uType = String(c.user_type || "").trim().toLowerCase();
+      if (uType.includes("buyer") || uType.includes("tenant")) {
+        buyerTenant++;
+      } else if (uType.includes("owner")) {
+        propertyOwner++;
+      } else if (uType.includes("builder") || uType.includes("developer")) {
+        builderDeveloper++;
+      }
+    });
+
+    return { total, buyerTenant, propertyOwner, builderDeveloper };
+  }, [contextFilteredCustomers]);
+
+  // Filtered customers with user type filter and sorting applied
+  const filteredCustomers = useMemo(() => {
+    let result = [...contextFilteredCustomers];
+
+    if (selectedUserType !== "All") {
+      const target = selectedUserType.toLowerCase();
+      result = result.filter((c) => {
+        const uType = String(c.user_type || "").trim().toLowerCase();
+        if (target.includes("buyer") || target.includes("tenant")) {
+          return uType.includes("buyer") || uType.includes("tenant");
+        }
+        if (target.includes("owner")) {
+          return uType.includes("owner");
+        }
+        if (target.includes("builder") || target.includes("developer")) {
+          return uType.includes("builder") || uType.includes("developer");
+        }
+        return uType.includes(target);
+      });
+    }
+
+    // Sort By
+    result.sort((a, b) => {
+      const dateA = parseApiDate(a.created_at);
+      const dateB = parseApiDate(b.created_at);
+      const timeA = dateA ? dateA.getTime() : 0;
+      const timeB = dateB ? dateB.getTime() : 0;
+      if (sortBy === "oldest") {
+        return timeA - timeB;
+      }
+      return timeB - timeA;
+    });
+
+    return result;
+  }, [contextFilteredCustomers, selectedUserType, sortBy]);
+
+  // Dynamic filtered count summary e.g. "20 Owners (Today)", "7 Buyers / Tenants", "14 Users"
+  const filteredCountSummary = useMemo(() => {
+    const count = filteredCustomers.length;
+
+    let typeName = "Users";
+    if (selectedUserType === "Property Owner") {
+      typeName = count === 1 ? "Owner" : "Owners";
+    } else if (selectedUserType === "Buyer / Tenant") {
+      typeName = count === 1 ? "Buyer / Tenant" : "Buyers / Tenants";
+    } else if (selectedUserType === "Builder / Developer") {
+      typeName = count === 1 ? "Builder" : "Builders";
+    } else if (selectedUserType !== "All") {
+      typeName = selectedUserType;
+    }
+
+    const contextParts = [];
+    if (selectedDateRange === "today") {
+      contextParts.push("Today");
+    } else if (selectedDateRange === "last_7_days") {
+      contextParts.push("Last 7 Days");
+    } else if (selectedDateRange === "last_30_days") {
+      contextParts.push("Last 30 Days");
+    } else if (selectedDateRange === "custom" && customStartDate) {
+      contextParts.push(customStartDate);
+    } else if (selectedDateRange === "date_range" && (customStartDate || customEndDate)) {
+      contextParts.push(`${customStartDate || "Start"} to ${customEndDate || "End"}`);
+    }
+
+    if (selectedCity !== "All") {
+      contextParts.push(selectedCity);
+    }
+    if (selectedVerification !== "All") {
+      contextParts.push(selectedVerification);
+    }
+    if (selectedAccountStatus !== "All") {
+      contextParts.push(selectedAccountStatus);
+    }
+    if (searchQuery.trim()) {
+      contextParts.push(`"${searchQuery.trim()}"`);
+    }
+
+    const contextStr = contextParts.length > 0 ? ` (${contextParts.join(" • ")})` : "";
+    const shortText = `${count} ${typeName}`;
+    const fullText = `${count} ${typeName}${contextStr}`;
+
+    return {
+      count,
+      typeName,
+      contextParts,
+      contextStr,
+      shortText,
+      fullText,
+    };
+  }, [
+    filteredCustomers.length,
+    selectedUserType,
+    selectedDateRange,
+    customStartDate,
+    customEndDate,
+    selectedCity,
+    selectedVerification,
+    selectedAccountStatus,
+    searchQuery,
+  ]);
 
   // Active filters detection and count
   const hasActiveFilters =
@@ -535,176 +798,12 @@ const CustomerList = () => {
     }
   };
 
-  // Comprehensive 7-filter & Sorting Logic
-  const filteredCustomers = useMemo(() => {
-    let result = [...customers];
 
-    // 1. Search Query (Customer ID, Name, Mobile Number, Email ID)
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      result = result.filter((c) => {
-        const cid = getCustomerId(c).toLowerCase();
-        const rawId = String(c._id || "").toLowerCase();
-        const name = String(c.full_name || "").toLowerCase();
-        const mobile = String(c.mobile_number || "").toLowerCase();
-        const email = String(c.email || "").toLowerCase();
-        return (
-          cid.includes(q) ||
-          rawId.includes(q) ||
-          name.includes(q) ||
-          mobile.includes(q) ||
-          email.includes(q)
-        );
-      });
-    }
-
-    // 2. User Type (Buyer / Tenant, Property Owner, Builder / Developer)
-    if (selectedUserType !== "All") {
-      const target = selectedUserType.toLowerCase();
-      result = result.filter((c) => {
-        const uType = String(c.user_type || "").trim().toLowerCase();
-        if (target.includes("buyer") || target.includes("tenant")) {
-          return uType.includes("buyer") || uType.includes("tenant");
-        }
-        if (target.includes("owner")) {
-          return uType.includes("owner");
-        }
-        if (target.includes("builder") || target.includes("developer")) {
-          return uType.includes("builder") || uType.includes("developer");
-        }
-        return uType.includes(target);
-      });
-    }
-
-    // 3. City (All Cities / City-wise)
-    if (selectedCity !== "All") {
-      result = result.filter((c) => {
-        const userCity = String(c.city || "").trim().toLowerCase();
-        return userCity === selectedCity.toLowerCase();
-      });
-    }
-
-    // 4. Verification Status (All, Verified, Unverified)
-    if (selectedVerification !== "All") {
-      result = result.filter((c) => {
-        const statusLower = String(c.status || "").trim().toLowerCase();
-        const isVerified = statusLower === "verified";
-        if (selectedVerification === "Verified") return isVerified;
-        if (selectedVerification === "Unverified") return !isVerified;
-        return true;
-      });
-    }
-
-    // 5. Account Status (Active, Inactive, Blocked)
-    if (selectedAccountStatus !== "All") {
-      result = result.filter((c) => {
-        const statusLower = String(c.status || "").trim().toLowerCase();
-        const isBlocked = statusLower === "block" || statusLower === "blocked";
-        const isInactive = Boolean(c.deleted_at) || statusLower === "inactive";
-        const isActive = !isBlocked && !isInactive;
-
-        if (selectedAccountStatus === "Blocked") return isBlocked;
-        if (selectedAccountStatus === "Inactive") return isInactive;
-        if (selectedAccountStatus === "Active") return isActive;
-        return true;
-      });
-    }
-
-    // 6. Registration Date (Today, Last 7 Days, Last 30 Days, Custom Date)
-    if (selectedDateRange !== "All") {
-      const now = new Date();
-      result = result.filter((c) => {
-        if (!c.created_at) return false;
-        const regDate = new Date(c.created_at);
-        if (isNaN(regDate.getTime())) return true;
-
-        if (selectedDateRange === "today") {
-          const startOfToday = new Date(
-            now.getFullYear(),
-            now.getMonth(),
-            now.getDate()
-          );
-          return regDate >= startOfToday;
-        }
-        if (selectedDateRange === "last_7_days") {
-          const sevenDaysAgo = new Date(
-            now.getTime() - 7 * 24 * 60 * 60 * 1000
-          );
-          return regDate >= sevenDaysAgo;
-        }
-        if (selectedDateRange === "last_30_days") {
-          const thirtyDaysAgo = new Date(
-            now.getTime() - 30 * 24 * 60 * 60 * 1000
-          );
-          return regDate >= thirtyDaysAgo;
-        }
-        if (selectedDateRange === "custom") {
-          if (customStartDate) {
-            const targetDate = new Date(customStartDate + "T00:00:00");
-            const startOfDay = new Date(
-              targetDate.getFullYear(),
-              targetDate.getMonth(),
-              targetDate.getDate(),
-              0,
-              0,
-              0,
-              0
-            );
-            const endOfDay = new Date(
-              targetDate.getFullYear(),
-              targetDate.getMonth(),
-              targetDate.getDate(),
-              23,
-              59,
-              59,
-              999
-            );
-            return regDate >= startOfDay && regDate <= endOfDay;
-          }
-          return true;
-        }
-        if (selectedDateRange === "date_range") {
-          if (customStartDate) {
-            const cStart = new Date(customStartDate + "T00:00:00");
-            if (regDate < cStart) return false;
-          }
-          if (customEndDate) {
-            const cEnd = new Date(customEndDate + "T23:59:59.999");
-            if (regDate > cEnd) return false;
-          }
-          return true;
-        }
-        return true;
-      });
-    }
-
-    // 7. Sort By (Latest Registered, Oldest Registered)
-    result.sort((a, b) => {
-      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-      if (sortBy === "oldest") {
-        return timeA - timeB;
-      }
-      return timeB - timeA;
-    });
-
-    return result;
-  }, [
-    customers,
-    searchQuery,
-    selectedUserType,
-    selectedCity,
-    selectedVerification,
-    selectedAccountStatus,
-    selectedDateRange,
-    customStartDate,
-    customEndDate,
-    sortBy,
-  ]);
 
   // Reset to page 1 whenever any filter or page size changes
   useEffect(() => {
     setCurrentPage(1);
+    setSelectedUserIds([]);
   }, [
     searchQuery,
     selectedUserType,
@@ -723,6 +822,80 @@ const CustomerList = () => {
     const start = (currentPage - 1) * pageSize;
     return filteredCustomers.slice(start, start + pageSize);
   }, [filteredCustomers, currentPage, pageSize]);
+
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      const ids = paginatedCustomers.map((c) => String(c._id || c.id)).filter(Boolean);
+      setSelectedUserIds((prev) => Array.from(new Set([...prev, ...ids])));
+    } else {
+      const pageIds = new Set(paginatedCustomers.map((c) => String(c._id || c.id)));
+      setSelectedUserIds((prev) => prev.filter((id) => !pageIds.has(id)));
+    }
+  };
+
+  const handleSelectUser = (e, userId) => {
+    e.stopPropagation();
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const handleDeleteUsers = async (userIdsToDelete) => {
+    if (!userIdsToDelete || userIdsToDelete.length === 0) return;
+    const count = userIdsToDelete.length;
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Delete User?" : `Delete ${count} Users?`,
+      text: count === 1
+        ? "This user will be permanently deleted from the database. Their login will be blocked."
+        : `These ${count} selected users will be permanently deleted from the database. Their logins will be blocked.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#DC2626",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Delete" : `Yes, Delete ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
+    });
+
+    if (confirm.isConfirmed) {
+      try {
+        const response = await fetch(EP.API_DELETE_USERS_ADMIN, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_ids: userIdsToDelete }),
+        });
+        const data = await response.json();
+        if (data.status === 1) {
+          Swal.fire({
+            icon: "success",
+            title: "Deleted!",
+            text: data.message || "User(s) deleted successfully.",
+            timer: 2000,
+            showConfirmButton: false,
+            toast: true,
+            position: "top-end",
+          });
+          setSelectedUserIds((prev) => prev.filter((id) => !userIdsToDelete.includes(id)));
+          fetchCustomers();
+        } else {
+          Swal.fire({
+            icon: "error",
+            title: "Error",
+            text: data.message || "Failed to delete user(s).",
+            customClass: { popup: "compact-swal-modal" },
+          });
+        }
+      } catch (err) {
+        console.error("Delete user error:", err);
+        Swal.fire({
+          icon: "error",
+          title: "Error",
+          text: "Something went wrong while deleting user(s).",
+          customClass: { popup: "compact-swal-modal" },
+        });
+      }
+    }
+  };
 
   const handleOpenUserTracking = (customer) => {
     setSelectedUserForTracking({
@@ -853,6 +1026,53 @@ const CustomerList = () => {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-6">
+      {/* Compact SweetAlert2 Modal Styling */}
+      <style>{`
+        .swal2-popup.compact-swal-modal {
+          width: 360px !important;
+          max-width: 90vw !important;
+          padding: 18px 16px !important;
+          border-radius: 18px !important;
+          box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15) !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-icon {
+          width: 44px !important;
+          height: 44px !important;
+          margin: 6px auto 10px !important;
+          border-width: 3px !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-icon .swal2-icon-content {
+          font-size: 24px !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-title {
+          font-size: 15.5px !important;
+          font-weight: 700 !important;
+          color: #111827 !important;
+          padding: 0 !important;
+          margin-bottom: 5px !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-html-container {
+          font-size: 12px !important;
+          color: #4B5563 !important;
+          line-height: 1.45 !important;
+          margin: 0 !important;
+          padding: 0 4px !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-actions {
+          margin-top: 14px !important;
+          gap: 8px !important;
+          width: 100% !important;
+          justify-content: center !important;
+        }
+        .swal2-popup.compact-swal-modal .swal2-actions button {
+          font-size: 11.5px !important;
+          font-weight: 600 !important;
+          padding: 6px 14px !important;
+          border-radius: 8px !important;
+          margin: 0 !important;
+        }
+      `}</style>
+
       {/* Notifications */}
       {errors && (
         <div className="alert alert-danger shadow-sm rounded-xl mb-4 text-sm flex items-center justify-between">
@@ -893,21 +1113,47 @@ const CustomerList = () => {
               />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-bold text-gray-900 tracking-tight m-0">
                   All Users Directory
                 </h2>
-                <span
-                  className="badge rounded-pill fw-semibold"
-                  style={{
-                    backgroundColor: "rgba(122, 14, 46, 0.08)",
-                    color: "#7A0E2E",
-                    fontSize: "11.5px",
-                    padding: "3px 8px",
-                  }}
-                >
-                  {customers.length} Total
-                </span>
+                {hasActiveFilters ? (
+                  <>
+                    <span
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-white shadow-2xs"
+                      style={{
+                        backgroundColor: "#7A0E2E",
+                        border: "1px solid #630B25",
+                      }}
+                      title="Current filtered count and criteria"
+                    >
+                      <FontAwesomeIcon icon={faFilter} className="text-[10px] text-amber-300" />
+                      <span>{filteredCountSummary.fullText}</span>
+                    </span>
+                    <span
+                      className="badge rounded-pill fw-semibold text-gray-500 bg-gray-100"
+                      style={{
+                        fontSize: "11px",
+                        padding: "3px 8px",
+                      }}
+                      title="Total users stored in database"
+                    >
+                      {customers.length} Total in DB
+                    </span>
+                  </>
+                ) : (
+                  <span
+                    className="badge rounded-pill fw-semibold"
+                    style={{
+                      backgroundColor: "rgba(122, 14, 46, 0.08)",
+                      color: "#7A0E2E",
+                      fontSize: "11.5px",
+                      padding: "3px 8px",
+                    }}
+                  >
+                    {customers.length} Total
+                  </span>
+                )}
               </div>
               <p className="text-xs text-gray-500 m-0">
                 Manage, search, track, and monitor all registered users in tabular format
@@ -953,6 +1199,166 @@ const CustomerList = () => {
             <div className="text-xs text-gray-500 font-medium ml-1">
               Showing <strong className="text-gray-900">{filteredCustomers.length}</strong> of{" "}
               <strong className="text-gray-900">{customers.length}</strong> users
+            </div>
+          </div>
+        </div>
+
+        {/* ================================================================
+            DYNAMIC FILTERED COUNT SUMMARY BANNER (Shows e.g. "20 Owners (Today)")
+        ================================================================= */}
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between gap-3 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-[#7A0E2E]/10 via-amber-500/10 to-transparent border border-[#7A0E2E]/20 text-[#7A0E2E] shadow-2xs my-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#7A0E2E] animate-pulse flex-shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="font-semibold text-gray-600">Active Filter Result:</span>
+                <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#7A0E2E] bg-white px-2.5 py-0.5 rounded-lg border border-[#7A0E2E]/25 shadow-2xs">
+                  <FontAwesomeIcon icon={faFilter} className="text-[10px] text-amber-600" />
+                  {filteredCountSummary.fullText}
+                </span>
+                <span className="text-gray-500 font-medium text-xs ml-1">
+                  (Showing {filteredCustomers.length} of {customers.length} total users)
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResetAllFilters}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A0E2E] hover:text-[#5c0a22] hover:bg-[#7A0E2E]/10 bg-white px-2.5 py-1 rounded-lg border border-[#7A0E2E]/20 transition-all cursor-pointer shadow-2xs flex-shrink-0"
+              title="Reset all active filters"
+            >
+              <FontAwesomeIcon icon={faUndo} className="text-[10px]" />
+              <span>Reset Filters</span>
+            </button>
+          </div>
+        )}
+
+        {/* ================================================================
+            TOP USER TYPE SUMMARY STAT CARDS (Clickable Filter Cards)
+        ================================================================= */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 my-3">
+          {/* Card 1: Total Users */}
+          <div
+            onClick={() => setSelectedUserType("All")}
+            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
+              selectedUserType === "All"
+                ? "bg-[#7A0E2E]/5 border-[#7A0E2E] shadow-sm ring-1 ring-[#7A0E2E]"
+                : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                  Total Users
+                </span>
+                {hasActiveFilters && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                    Filtered
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-black text-gray-900 mt-0.5 block">
+                {userCounts.total}
+              </span>
+            </div>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              selectedUserType === "All" ? "bg-[#7A0E2E] text-white" : "bg-rose-50 text-[#7A0E2E]"
+            }`}>
+              <Users size={17} />
+            </div>
+          </div>
+
+          {/* Card 2: Property Owners */}
+          <div
+            onClick={() => setSelectedUserType(selectedUserType === "Property Owner" ? "All" : "Property Owner")}
+            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
+              selectedUserType === "Property Owner"
+                ? "bg-amber-500/10 border-amber-600 shadow-sm ring-1 ring-amber-600"
+                : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                  Property Owners
+                </span>
+                {selectedUserType === "Property Owner" && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-black text-gray-900 mt-0.5 block">
+                {userCounts.propertyOwner}
+              </span>
+            </div>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              selectedUserType === "Property Owner" ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-600"
+            }`}>
+              <User size={17} />
+            </div>
+          </div>
+
+          {/* Card 3: Buyer / Tenant */}
+          <div
+            onClick={() => setSelectedUserType(selectedUserType === "Buyer / Tenant" ? "All" : "Buyer / Tenant")}
+            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
+              selectedUserType === "Buyer / Tenant"
+                ? "bg-sky-500/10 border-sky-600 shadow-sm ring-1 ring-sky-600"
+                : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                  Buyer / Tenant
+                </span>
+                {selectedUserType === "Buyer / Tenant" && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-black text-gray-900 mt-0.5 block">
+                {userCounts.buyerTenant}
+              </span>
+            </div>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              selectedUserType === "Buyer / Tenant" ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-600"
+            }`}>
+              <UserCheck size={17} />
+            </div>
+          </div>
+
+          {/* Card 4: Builders / Developers */}
+          <div
+            onClick={() => setSelectedUserType(selectedUserType === "Builder / Developer" ? "All" : "Builder / Developer")}
+            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
+              selectedUserType === "Builder / Developer"
+                ? "bg-purple-500/10 border-purple-600 shadow-sm ring-1 ring-purple-600"
+                : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                  Builders / Devs
+                </span>
+                {selectedUserType === "Builder / Developer" && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-black text-gray-900 mt-0.5 block">
+                {userCounts.builderDeveloper}
+              </span>
+            </div>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              selectedUserType === "Builder / Developer" ? "bg-purple-600 text-white" : "bg-purple-50 text-purple-600"
+            }`}>
+              <Building2 size={17} />
             </div>
           </div>
         </div>
@@ -1013,13 +1419,7 @@ const CustomerList = () => {
             )}
           </div>
 
-          <div
-            className="flex items-center gap-2.5 overflow-x-auto pb-1 filter-horizontal-scroll"
-            style={{
-              scrollbarWidth: "thin",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="10px" btnHeight="36px">
             {/* 1. Search */}
             <div className="flex-shrink-0" style={{ width: "230px" }}>
               <div className="relative">
@@ -1049,19 +1449,17 @@ const CustomerList = () => {
             </div>
 
             {/* 2. User Type: Buyer / Tenant, Property Owner, Builder / Developer */}
-            <div className="flex-shrink-0" style={{ width: "175px" }}>
+            <div className="flex-shrink-0" style={{ width: "210px" }}>
               <select
                 value={selectedUserType}
                 onChange={(e) => setSelectedUserType(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-800 font-medium focus:outline-none focus:border-[#7A0E2E] cursor-pointer"
                 style={{ height: "36px" }}
               >
-                <option value="All">User Type</option>
-                {userTypeOptions.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
+                <option value="All">All User Types ({userCounts.total})</option>
+                <option value="Property Owner">Property Owner ({userCounts.propertyOwner})</option>
+                <option value="Buyer / Tenant">Buyer / Tenant ({userCounts.buyerTenant})</option>
+                <option value="Builder / Developer">Builder / Developer ({userCounts.builderDeveloper})</option>
               </select>
             </div>
 
@@ -1293,19 +1691,74 @@ const CustomerList = () => {
                 <option value={100}>100 / page</option>
               </select>
             </div>
-          </div>
+          </HorizontalScrollContainer>
         </div>
+
+        {/* ================================================================
+            BULK ACTION BAR FOR USERS
+        ================================================================= */}
+        {selectedUserIds.length > 0 && (
+          <div className="flex items-center justify-between gap-3 p-3 my-3 rounded-xl bg-rose-50 border border-rose-200 shadow-xs animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse" />
+              <span className="text-xs font-bold text-rose-900">
+                {selectedUserIds.length} user{selectedUserIds.length > 1 ? "s" : ""} selected
+              </span>
+              <span className="text-xs text-rose-600 font-medium hidden sm:inline">
+                (Permanent Hard Delete from Database)
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedUserIds([])}
+                className="px-3 py-1 text-xs font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+              >
+                Deselect All
+              </button>
+              {can("users", "delete") && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteUsers(selectedUserIds)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition-colors cursor-pointer"
+                >
+                  <FontAwesomeIcon icon={faTrash} className="text-xs" />
+                  <span>Delete Selected ({selectedUserIds.length})</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ================================================================
             CUSTOMER DATA TABLE
         ================================================================= */}
-        <div className="overflow-x-auto mt-4">
+        <StickyTableWrapper className="mt-4">
+          <div className="overflow-x-auto">
           <table
             className="table table-hover align-middle border-separate border-spacing-0 w-full"
             style={{ borderRadius: "10px", overflow: "hidden" }}
           >
             <thead>
               <tr style={{ backgroundColor: "#7A0E2E" }}>
+                <th
+                  className="py-3 px-2 text-center text-xs font-bold text-white tracking-wide align-middle"
+                  style={{ backgroundColor: "#7A0E2E", width: "40px" }}
+                >
+                  <input
+                    type="checkbox"
+                    className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                    style={{ width: "16px", height: "16px" }}
+                    checked={
+                      paginatedCustomers.length > 0 &&
+                      paginatedCustomers.every((c) =>
+                        selectedUserIds.includes(String(c._id || c.id))
+                      )
+                    }
+                    onChange={handleSelectAll}
+                    title="Select All on Current Page"
+                  />
+                </th>
                 <th
                   className="py-3 px-3 text-center text-xs font-bold text-white tracking-wide align-middle"
                   style={{ backgroundColor: "#7A0E2E", width: "48px" }}
@@ -1366,7 +1819,7 @@ const CustomerList = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12">
+                  <td colSpan={10} className="text-center py-12">
                     <div
                       className="spinner-border text-danger"
                       role="status"
@@ -1382,7 +1835,7 @@ const CustomerList = () => {
               ) : filteredCustomers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={10}
                     className="text-center py-10 text-xs text-gray-500 font-semibold"
                   >
                     No users found matching current filters.
@@ -1395,6 +1848,7 @@ const CustomerList = () => {
                   const rowNum = (currentPage - 1) * pageSize + index + 1;
                   const signup = formatSignupDate(customer.created_at);
                   const signedAgo = timeAgo(customer.created_at);
+                  const userIdStr = String(customer._id || customer.id || "");
 
                   return (
                     <tr
@@ -1402,6 +1856,20 @@ const CustomerList = () => {
                       className="hover:bg-amber-50/40 transition-colors cursor-pointer group border-b border-gray-100"
                       onClick={() => handleOpenUserTracking(customer)}
                     >
+                      {/* Checkbox */}
+                      <td
+                        className="text-center py-3 px-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                          style={{ width: "16px", height: "16px" }}
+                          checked={selectedUserIds.includes(userIdStr)}
+                          onChange={(e) => handleSelectUser(e, userIdStr)}
+                        />
+                      </td>
+
                       {/* Index */}
                       <td className="text-center text-xs font-semibold text-gray-500 py-3 px-3">
                         {rowNum}
@@ -1524,15 +1992,10 @@ const CustomerList = () => {
                       {/* Registered Date */}
                       <td className="py-3 px-3 text-xs whitespace-nowrap">
                         <div className="font-semibold text-gray-800">
-                          {formatRegDate(customer.created_at)}
+                          {formatRegDate(customer.created_at).main}
                         </div>
-                        <span className="text-[10px] text-gray-400">
-                          {customer.created_at && !isNaN(new Date(customer.created_at).getTime())
-                            ? new Date(customer.created_at).toLocaleTimeString("en-IN", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                            : ""}
+                        <span className="text-[10px] text-gray-500 font-medium">
+                          {formatRegDate(customer.created_at).sub}
                         </span>
                       </td>
 
@@ -1592,6 +2055,25 @@ const CustomerList = () => {
                               {isVerified ? "Block" : "Unblock"}
                             </button>
                           )}
+
+                          {/* Delete Button */}
+                          {can("users", "delete") && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger text-xs py-1 px-2 rounded-lg font-medium d-inline-flex align-items-center gap-1"
+                              style={{ height: "28px", fontSize: "11px" }}
+                              onClick={() =>
+                                handleDeleteUsers([userIdStr])
+                              }
+                              title="Delete User Permanently"
+                            >
+                              <FontAwesomeIcon
+                                icon={faTrash}
+                                style={{ fontSize: "10px" }}
+                              />
+                              <span>Delete</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1601,6 +2083,7 @@ const CustomerList = () => {
             </tbody>
           </table>
         </div>
+        </StickyTableWrapper>
 
         {/* Full Professional Pagination at Bottom */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-gray-100 text-xs text-gray-600">

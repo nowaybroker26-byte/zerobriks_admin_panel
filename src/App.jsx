@@ -82,6 +82,8 @@ import AddAdminStaff from "./components/Access/AddAdminStaff";
 import HeroSliderManager from "./components/Sliders/HeroSliderManager";
 
 import Sidebar from "./components/Sidebar";
+import MobileBottomNav from "./components/Mobile/MobileBottomNav";
+import PWAInstallBanner from "./components/Mobile/PWAInstallBanner";
 // Permission configuration
 import {
   DEFAULT_ROLES,
@@ -397,7 +399,7 @@ const ConditionalContent = () => {
       <main
         className={`flex-1 transition-all duration-300 ease-in-out ${
           isSidebarOpen ? "md:ml-60" : "md:ml-20"
-        } pt-16 min-h-screen w-auto`}
+        } pt-16 pb-20 md:pb-6 min-h-screen w-auto`}
       >
 
         <Routes>
@@ -1179,6 +1181,15 @@ const ConditionalContent = () => {
         </Routes>
 
       </main>
+
+      {/* Mobile Bottom Navigation Bar (md:hidden) */}
+      <MobileBottomNav
+        isSidebarOpen={isSidebarOpen}
+        toggleSidebar={toggleSidebar}
+      />
+
+      {/* PWA Install Banner */}
+      <PWAInstallBanner />
 
     </>
   );

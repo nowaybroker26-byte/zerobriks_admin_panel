@@ -1,5 +1,5 @@
 import { EP } from '../../Api/endpoints';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useContext } from "react";
 import { IoIosInformationCircle } from "react-icons/io";
 import { Plus, FolderKanban, ArrowLeft, ArrowRight, Check } from "lucide-react"; // Using Lucide Icons
 import { MdOutlineDriveFolderUpload } from "react-icons/md";
@@ -21,8 +21,10 @@ import { Country, State } from "country-state-city";
 import { MdErrorOutline } from "react-icons/md";
 import Select from "react-select";
 import { FaRupeeSign } from "react-icons/fa";
+import { MyContext } from "../../App";
 
 const UpdateProject = () => {
+    const { isSidebarOpen } = useContext(MyContext) || { isSidebarOpen: true };
     // Define state for the form fields
     const [projectName, setProjectName] = useState("");
     const { id } = useParams();
@@ -3948,7 +3950,11 @@ setDescription(data.project_description || "");
             </div>
 
             {/* Navigation Buttons - Fixed at Bottom */}
-            <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-lg px-4 sm:px-8 py-3">
+            <div
+                className={`fixed bottom-0 ${
+                    isSidebarOpen ? "md:left-60" : "md:left-20"
+                } left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-lg px-4 sm:px-8 py-3 transition-all duration-300`}
+            >
                 <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
                     <div>
                         {activeStep > 0 ? (

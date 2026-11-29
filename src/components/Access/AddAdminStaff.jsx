@@ -4,7 +4,7 @@ import { useNavigate, useParams, useLocation, Link } from "react-router-dom";
 import axios from "axios";
 import { UserPlus, ArrowLeft, Save, MapPin, Shield, Mail, Phone, Lock, User } from "lucide-react";
 import { MyContext } from "../../App";
-import { normalizeRole, normalizeStaff } from "../../permissions/permissionConfig";
+import { normalizeRole, normalizeStaff, DEFAULT_ROLES } from "../../permissions/permissionConfig";
 
 const AddAdminStaff = () => {
   const { roles, setRoles, adminStaff, setAdminStaff } = useContext(MyContext);
@@ -41,7 +41,11 @@ const AddAdminStaff = () => {
         })
         .then((res) => {
           if (Array.isArray(res.data) && setRoles) {
-            setRoles(res.data.map(normalizeRole));
+            const fetched = res.data.map(normalizeRole);
+            const hasSuperAdmin = fetched.some((r) => r.isSuperAdmin);
+            const superAdmin = DEFAULT_ROLES.find((r) => r.isSuperAdmin);
+            const list = !hasSuperAdmin && superAdmin ? [superAdmin, ...fetched] : fetched;
+            setRoles(list);
           }
         })
         .catch((err) => console.error("Failed to fetch roles in AddAdminStaff:", err));

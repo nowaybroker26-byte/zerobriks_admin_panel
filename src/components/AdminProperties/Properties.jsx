@@ -18,12 +18,15 @@ import {
   faClock,
   faCheck,
   faCalendarAlt,
+  faUndo,
 } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router-dom";
 import { IoIosSearch, IoMdClose } from "react-icons/io";
 import Swal from "sweetalert2";
 import { MyContext } from "../../App";
 import { getAllowedCitiesFromSession } from "../../permissions/permissionConfig";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 
 const Properties = () => {
   const { can } = useContext(MyContext);
@@ -31,6 +34,12 @@ const Properties = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccessMessage] = useState("");
+
+  // Tab State: "active" | "trash"
+  const [activeTab, setActiveTab] = useState("active");
+  const [activeCount, setActiveCount] = useState(0);
+  const [trashCount, setTrashCount] = useState(0);
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState([]);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -178,7 +187,10 @@ const Properties = () => {
       Number(resData.currentPage) ||
       fallbackPage;
 
-    return { list, totalPages, currentPage, totalCount };
+    const activeCount = resData.active_count !== undefined ? Number(resData.active_count) : undefined;
+    const trashCount = resData.trash_count !== undefined ? Number(resData.trash_count) : undefined;
+
+    return { list, totalPages, currentPage, totalCount, activeCount, trashCount };
   };
 
   const transformPropertyItem = (item) => {
@@ -249,7 +261,7 @@ const Properties = () => {
     };
   };
 
-  const fetchProperties = async (page = 1, useGetListing = false, customPageSize = pageSize) => {
+  const fetchProperties = async (page = 1, useGetListing = false, customPageSize = pageSize, tab = activeTab) => {
     setIsFetching(true);
     setError("");
     try {
@@ -265,6 +277,7 @@ const Properties = () => {
       const formData = new FormData();
       formData.append("page", page.toString());
       formData.append("page_size", customPageSize.toString());
+      formData.append("is_trash", tab === "trash" ? "true" : "false");
 
       let endpoint = `${EP.CUST_API_GET_LISTING_PROPERTIES_ADMIN}`;
       if (!useGetListing) {
@@ -294,6 +307,8 @@ const Properties = () => {
       try {
         const response = await axios.post(endpoint, formData, { headers });
         const extracted = extractDataAndPagination(response?.data, page, customPageSize);
+        if (extracted.activeCount !== undefined) setActiveCount(extracted.activeCount);
+        if (extracted.trashCount !== undefined) setTrashCount(extracted.trashCount);
         if (extracted.list && extracted.list.length > 0) {
           rawList = extracted.list;
           totalPagesCount = extracted.totalPages;
@@ -307,8 +322,8 @@ const Properties = () => {
         );
       }
 
-      // 2. Fallback to get_property_list
-      if (rawList.length === 0 && useGetListing) {
+      // 2. Fallback to get_property_list (Only for active listings, never for trash)
+      if (rawList.length === 0 && useGetListing && tab === "active") {
         try {
           const res2 = await axios.post(
             `${EP?.CUST_API_GET_PROPERTY_LIST || `${process.env.REACT_APP_API_BASE_URL}/cust_api/get_property_list`}`,
@@ -327,8 +342,8 @@ const Properties = () => {
         }
       }
 
-      // 3. Fallback to get-listing-properties
-      if (rawList.length === 0 && useGetListing) {
+      // 3. Fallback to get-listing-properties (Only for active listings, never for trash)
+      if (rawList.length === 0 && useGetListing && tab === "active") {
         try {
           const res3 = await axios.post(
             `${EP?.CUST_API_GET_LISTING_PROPERTIES || `${process.env.REACT_APP_API_BASE_URL}/cust_api/get-listing-properties`}`,
@@ -347,8 +362,8 @@ const Properties = () => {
         }
       }
 
-      // 4. Fallback to recently_posted_properties (GET)
-      if (rawList.length === 0 && useGetListing && page === 1) {
+      // 4. Fallback to recently_posted_properties (GET, only for active listings, never for trash)
+      if (rawList.length === 0 && useGetListing && page === 1 && tab === "active") {
         try {
           const res4 = await axios.get(
             `${EP?.API_RECENTLY_POSTED_PROPERTIES || `${process.env.REACT_APP_API_BASE_URL}/api/recently_posted_properties`}`
@@ -367,8 +382,8 @@ const Properties = () => {
         }
       }
 
-      // 5. Fallback for search/filter if my_properties_search_filter_admin returned empty
-      if (rawList.length === 0 && !useGetListing) {
+      // 5. Fallback for search/filter if my_properties_search_filter_admin returned empty (Only for active listings)
+      if (rawList.length === 0 && !useGetListing && tab === "active") {
         try {
           const resFilter = await axios.post(
             `${EP?.CUST_API_PROPERTY_SEARCH_FILTER || `${process.env.REACT_APP_API_BASE_URL}/cust_api/my_properties_search_filter`}`,
@@ -448,7 +463,7 @@ const Properties = () => {
   const handlePageChange = (newPage) => {
     if (newPage < 1 || newPage > totalPages || newPage === currentPage || isFetching) return;
     setCurrentPage(newPage);
-    fetchProperties(newPage, !useFilterApi.current, pageSize);
+    fetchProperties(newPage, !useFilterApi.current, pageSize, activeTab);
     if (tableTopRef.current) {
       tableTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -458,7 +473,7 @@ const Properties = () => {
   const handlePageSizeChange = (newSize) => {
     setPageSize(newSize);
     setCurrentPage(1);
-    fetchProperties(1, !useFilterApi.current, newSize);
+    fetchProperties(1, !useFilterApi.current, newSize, activeTab);
   };
 
   // Approve / Disapprove Action Handler
@@ -518,69 +533,205 @@ const Properties = () => {
     }
   };
 
-  // Delete Action Handler with SweetAlert Confirmation
-  const handleDelete = async (propertyId) => {
+  // Multi-select helpers
+  const handleSelectAll = (e) => {
+    if (e.target.checked) {
+      const ids = properties.map((p) => String(p._id || p.id)).filter(Boolean);
+      setSelectedPropertyIds(Array.from(new Set([...selectedPropertyIds, ...ids])));
+    } else {
+      const pageIds = new Set(properties.map((p) => String(p._id || p.id)));
+      setSelectedPropertyIds(selectedPropertyIds.filter((id) => !pageIds.has(id)));
+    }
+  };
+
+  const handleSelectProperty = (e, propId) => {
+    e.stopPropagation();
+    setSelectedPropertyIds((prev) =>
+      prev.includes(propId) ? prev.filter((id) => id !== propId) : [...prev, propId]
+    );
+  };
+
+  // Tab switch handler: "active" <-> "trash"
+  const handleTabSwitch = (newTab) => {
+    if (activeTab === newTab) return;
+    setActiveTab(newTab);
+    setCurrentPage(1);
+    setSelectedPropertyIds([]);
+    fetchProperties(1, !useFilterApi.current, pageSize, newTab);
+  };
+
+  // Move to Trash (Soft Delete) Handler
+  const handleMoveToTrash = async (idsToTrash) => {
     if (!can("myInventory", "delete")) {
       Swal.fire({
         icon: "warning",
         title: "Access Restricted",
         text: "You do not have permission to delete properties.",
+        customClass: { popup: "compact-swal-modal" },
       });
       return;
     }
-
+    const count = idsToTrash.length;
     const confirm = await Swal.fire({
-      title: "Delete Property?",
-      text: "Are you sure you want to permanently delete this property listing? This cannot be undone.",
+      title: count === 1 ? "Move to Trash?" : `Move ${count} to Trash?`,
+      text: count === 1
+        ? "This property will be hidden from live listings, website, and mobile app. You can restore it anytime from Trash."
+        : `These ${count} properties will be hidden from live listings, website, and mobile app. You can restore them anytime from Trash.`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#7A0E2E",
       cancelButtonColor: "#64748B",
-      confirmButtonText: "Yes, delete it!",
+      confirmButtonText: count === 1 ? "Yes, Move to Trash" : `Yes, Move ${count} to Trash`,
       cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
     });
 
     if (!confirm.isConfirmed) return;
 
-    setActionLoadingId(propertyId);
     try {
       const token = sessionStorage.getItem("token");
-      const response = await axios.delete(
-        `${EP.CUST_API_DELETE_LISTING_PROPERTY}`,
-        {
-          data: { property_id: propertyId },
-          headers: { Authorization: `Token ${token}` },
-        }
-      );
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { property_id: idsToTrash[0] } : { property_ids: idsToTrash };
+      const response = await axios.post(`${EP.CUST_API_DELETE_LISTING_PROPERTY}`, payload, { headers });
 
       if (response.data.status === 1) {
-        setProperties((prev) => prev.filter((p) => p._id !== propertyId));
-        setTotalCount((prev) => Math.max(0, prev - 1));
         Swal.fire({
           icon: "success",
-          title: "Deleted!",
-          text: "Property deleted successfully.",
+          title: "Moved to Trash!",
+          text: response.data.message || `${count} property listing(s) moved to trash.`,
           timer: 2000,
           showConfirmButton: false,
           toast: true,
           position: "top-end",
         });
+        setSelectedPropertyIds([]);
+        fetchProperties(currentPage, !useFilterApi.current, pageSize, "active");
       } else {
         Swal.fire({
           icon: "error",
           title: "Failed",
-          text: response.data.detail || "Error deleting property.",
+          text: response.data.message || response.data.detail || "Error moving property to trash.",
+          customClass: { popup: "compact-swal-modal" },
         });
       }
     } catch (err) {
-      console.error("Error deleting property", err);
+      console.error("Error moving property to trash:", err);
       Swal.fire({
         icon: "error",
         title: "Error",
-        text: err.response?.data?.detail || "Error deleting property.",
+        text: err.response?.data?.message || err.response?.data?.detail || "Error moving property to trash.",
+        customClass: { popup: "compact-swal-modal" },
       });
-    } finally {
-      setActionLoadingId(null);
+    }
+  };
+
+  // Restore Property from Trash Handler
+  const handleRestore = async (idsToRestore) => {
+    const count = idsToRestore.length;
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Restore Property?" : `Restore ${count} Properties?`,
+      text: count === 1
+        ? "This property will be restored to active listings and visible live again."
+        : `These ${count} properties will be restored to active listings and visible live again.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Restore" : `Yes, Restore ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      const token = sessionStorage.getItem("token");
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { property_id: idsToRestore[0] } : { property_ids: idsToRestore };
+      const response = await axios.post(`${EP.CUST_API_RESTORE_PROPERTY}`, payload, { headers });
+
+      if (response.data.status === 1) {
+        Swal.fire({
+          icon: "success",
+          title: "Restored!",
+          text: response.data.message || `${count} property listing(s) restored.`,
+          timer: 2000,
+          showConfirmButton: false,
+          toast: true,
+          position: "top-end",
+        });
+        setSelectedPropertyIds([]);
+        fetchProperties(currentPage, !useFilterApi.current, pageSize, "trash");
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Failed",
+          text: response.data.message || "Failed to restore property.",
+          customClass: { popup: "compact-swal-modal" },
+        });
+      }
+    } catch (err) {
+      console.error("Error restoring property:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.message || "Error restoring property.",
+        customClass: { popup: "compact-swal-modal" },
+      });
+    }
+  };
+
+  // Permanently Delete Property Handler
+  const handlePermanentDelete = async (idsToDelete) => {
+    const count = idsToDelete.length;
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Delete Permanently?" : `Delete ${count} Permanently?`,
+      text: "This action cannot be undone! The record will be permanently deleted from the database.",
+      icon: "error",
+      showCancelButton: true,
+      confirmButtonColor: "#DC2626",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Delete" : `Yes, Delete ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: { popup: "compact-swal-modal" },
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      const token = sessionStorage.getItem("token");
+      const headers = token ? { Authorization: `Token ${token}` } : {};
+      const payload = count === 1 ? { property_id: idsToDelete[0] } : { property_ids: idsToDelete };
+      const response = await axios.post(`${EP.CUST_API_PERMANENT_DELETE_PROPERTY}`, payload, { headers });
+
+      if (response.data.status === 1) {
+        Swal.fire({
+          icon: "success",
+          title: "Permanently Deleted!",
+          text: response.data.message || `${count} property listing(s) deleted permanently.`,
+          timer: 2000,
+          showConfirmButton: false,
+          toast: true,
+          position: "top-end",
+        });
+        setSelectedPropertyIds([]);
+        fetchProperties(currentPage, !useFilterApi.current, pageSize, "trash");
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Failed",
+          text: response.data.message || "Failed to permanently delete property.",
+          customClass: { popup: "compact-swal-modal" },
+        });
+      }
+    } catch (err) {
+      console.error("Error permanently deleting property:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.message || "Error permanently deleting property.",
+        customClass: { popup: "compact-swal-modal" },
+      });
     }
   };
 
@@ -858,21 +1009,60 @@ const Properties = () => {
               <FontAwesomeIcon icon={faWarehouse} style={{ fontSize: "18px" }} />
             </div>
             <div>
-              <div className="d-flex align-items-center gap-2">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
                 <h4 className="fw-bold text-dark mb-0" style={{ fontSize: "19px" }}>
                   Property Directory
                 </h4>
-                <span
-                  className="badge rounded-pill fw-semibold"
-                  style={{
-                    backgroundColor: "rgba(122, 14, 46, 0.08)",
-                    color: "#7A0E2E",
-                    fontSize: "12px",
-                    padding: "4px 9px",
-                  }}
+                {/* Active vs Trash Tab Switcher */}
+                <div
+                  className="btn-group ms-2 p-0.5 rounded-3 border"
+                  style={{ backgroundColor: "#F1F5F9", borderColor: "#E2E8F0" }}
+                  role="group"
                 >
-                  {totalCount} Total
-                </span>
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch("active")}
+                    className={`btn btn-sm text-xs font-semibold py-1 px-3 rounded-2 transition-all ${
+                      activeTab === "active"
+                        ? "bg-white text-dark shadow-xs border"
+                        : "text-muted border-0 bg-transparent"
+                    }`}
+                  >
+                    Active Listings
+                    <span
+                      className={`badge ms-1.5 rounded-pill ${
+                        activeTab === "active" ? "text-white" : "bg-light text-secondary border"
+                      }`}
+                      style={{
+                        backgroundColor: activeTab === "active" ? "#7A0E2E" : undefined,
+                        fontSize: "10.5px",
+                      }}
+                    >
+                      {activeCount || (activeTab === "active" ? totalCount : 0)}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch("trash")}
+                    className={`btn btn-sm text-xs font-semibold py-1 px-3 rounded-2 transition-all ${
+                      activeTab === "trash"
+                        ? "bg-white text-danger shadow-xs border"
+                        : "text-muted border-0 bg-transparent"
+                    }`}
+                  >
+                    <FontAwesomeIcon icon={faTrash} className="me-1 text-danger" style={{ fontSize: "10px" }} />
+                    Trash
+                    <span
+                      className={`badge ms-1.5 rounded-pill ${
+                        activeTab === "trash" ? "bg-danger text-white" : "bg-light text-secondary border"
+                      }`}
+                      style={{ fontSize: "10.5px" }}
+                    >
+                      {trashCount || (activeTab === "trash" ? totalCount : 0)}
+                    </span>
+                  </button>
+                </div>
               </div>
               <span className="text-muted" style={{ fontSize: "12.5px" }}>
                 Manage, approve, filter, and track all property listings
@@ -916,7 +1106,7 @@ const Properties = () => {
           </div>
         </div>
 
-        {/* Scoped CSS to ensure horizontal scrollbar is completely hidden across all browsers */}
+        {/* Scoped CSS to ensure horizontal scrollbar is hidden and compact SweetAlert */}
         <style>{`
           .no-scrollbar::-webkit-scrollbar,
           .filter-horizontal-scroll::-webkit-scrollbar {
@@ -930,21 +1120,57 @@ const Properties = () => {
             -ms-overflow-style: none !important;
             scrollbar-width: none !important;
           }
+          .swal2-popup.compact-swal-modal {
+            width: 360px !important;
+            max-width: 90vw !important;
+            padding: 18px 16px !important;
+            border-radius: 18px !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15) !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-icon {
+            width: 44px !important;
+            height: 44px !important;
+            margin: 6px auto 10px !important;
+            border-width: 3px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-icon .swal2-icon-content {
+            font-size: 24px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-title {
+            font-size: 15.5px !important;
+            font-weight: 700 !important;
+            color: #111827 !important;
+            padding: 0 !important;
+            margin-bottom: 5px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-html-container {
+            font-size: 12px !important;
+            color: #4B5563 !important;
+            line-height: 1.45 !important;
+            margin: 0 !important;
+            padding: 0 4px !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-actions {
+            margin-top: 14px !important;
+            gap: 8px !important;
+            width: 100% !important;
+            justify-content: center !important;
+          }
+          .swal2-popup.compact-swal-modal .swal2-actions button {
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            padding: 6px 14px !important;
+            border-radius: 8px !important;
+            margin: 0 !important;
+          }
         `}</style>
 
-        {/* Sleek, Single-Row Horizontal Filter Toolbar */}
+        {/* Sleek, Single-Row Horizontal Filter Toolbar with Scroll Arrows */}
         <div
           className="p-2.5 rounded-3 mb-3 border bg-light-subtle shadow-xs"
           style={{ borderColor: "#E2E8F0" }}
         >
-          <div
-            className="d-flex flex-nowrap align-items-center gap-2 overflow-x-auto filter-horizontal-scroll no-scrollbar scrollbar-none"
-            style={{
-              scrollbarWidth: "none",
-              msOverflowStyle: "none",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="8px" btnHeight="36px">
             {/* 01 Global Search: Property Name, ID, Posted By Name, Mobile Number */}
             <div className="position-relative" style={{ flex: "1 1 180px", minWidth: "140px" }}>
               <IoIosSearch
@@ -1124,7 +1350,7 @@ const Properties = () => {
                 <span>Reset</span>
               </button>
             )}
-          </div>
+          </HorizontalScrollContainer>
         </div>
 
         {/* Results Counter Bar */}
@@ -1170,30 +1396,117 @@ const Properties = () => {
         {/* Empty State */}
         {!loading && properties.length === 0 && (
           <div className="text-center py-5 border rounded-4 bg-light my-3">
-            <div className="display-6 mb-2">🏠</div>
-            <h5 className="fw-bold text-dark mb-1">No Properties Found</h5>
-            <p className="text-muted small mb-3">
-              {hasActiveFilters
-                ? "No properties match your current filter selection. Try adjusting or resetting filters."
-                : "There are currently no property listings in the directory."}
-            </p>
-            {hasActiveFilters ? (
+            {activeTab === "trash" ? (
+              <div className="py-2">
+                <div
+                  className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                  style={{ width: "54px", height: "54px", backgroundColor: "rgba(220, 38, 38, 0.08)" }}
+                >
+                  <FontAwesomeIcon icon={faTrash} className="text-danger" style={{ fontSize: "20px" }} />
+                </div>
+                <h5 className="fw-bold text-dark mb-1" style={{ fontSize: "17px" }}>Trash is Empty</h5>
+                <p className="text-muted small mb-3" style={{ maxWidth: "400px", margin: "0 auto" }}>
+                  There are no deleted properties in Trash. When you move a property to trash, it will appear here and can be restored anytime.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleTabSwitch("active")}
+                  className="btn btn-sm text-white px-3.5 py-1.5 rounded-pill fw-semibold shadow-xs"
+                  style={{ backgroundColor: "#7A0E2E", fontSize: "12px" }}
+                >
+                  View Active Listings
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="display-6 mb-2">🏠</div>
+                <h5 className="fw-bold text-dark mb-1">No Properties Found</h5>
+                <p className="text-muted small mb-3">
+                  {hasActiveFilters
+                    ? "No properties match your current filter selection. Try adjusting or resetting filters."
+                    : "There are currently no property listings in the directory."}
+                </p>
+                {hasActiveFilters ? (
+                  <button
+                    onClick={handleClearFilters}
+                    className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-pill fw-semibold me-2"
+                  >
+                    Reset Filters
+                  </button>
+                ) : can("myInventory", "add") ? (
+                  <button
+                    onClick={() => navigate("/add-property")}
+                    className="btn btn-sm text-white px-3 py-1.5 rounded-pill fw-semibold"
+                    style={{ backgroundColor: "#7A0E2E" }}
+                  >
+                    <FontAwesomeIcon icon={faPlus} className="me-1" />
+                    Add First Property
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* =========================================================================
+            BULK ACTION BAR FOR PROPERTIES
+        ========================================================================== */}
+        {selectedPropertyIds.length > 0 && (
+          <div className="d-flex flex-wrap justify-content-between align-items-center p-2.5 px-3 mb-3 rounded-3 shadow-xs border bg-white" style={{ borderColor: "#FCA5A5" }}>
+            <div className="d-flex align-items-center gap-2">
+              <span className="badge rounded-pill text-xs font-semibold px-2 py-1 text-white" style={{ backgroundColor: "#7A0E2E" }}>
+                {selectedPropertyIds.length} Selected
+              </span>
+              <span className="text-muted small" style={{ fontSize: "12px" }}>
+                {activeTab === "active"
+                  ? "Move selected properties to Trash (hidden from live app & website)."
+                  : "Restore selected properties to active listings or permanently delete."}
+              </span>
+            </div>
+            <div className="d-flex align-items-center gap-2 mt-2 mt-sm-0">
               <button
-                onClick={handleClearFilters}
-                className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-pill fw-semibold me-2"
+                type="button"
+                onClick={() => setSelectedPropertyIds([])}
+                className="btn btn-sm btn-light border text-muted px-2.5 py-1"
+                style={{ fontSize: "11.5px", borderRadius: "8px" }}
               >
-                Reset Filters
+                Deselect
               </button>
-            ) : can("myInventory", "add") ? (
-              <button
-                onClick={() => navigate("/add-property")}
-                className="btn btn-sm text-white px-3 py-1.5 rounded-pill fw-semibold"
-                style={{ backgroundColor: "#7A0E2E" }}
-              >
-                <FontAwesomeIcon icon={faPlus} className="me-1" />
-                Add First Property
-              </button>
-            ) : null}
+              {activeTab === "active" ? (
+                can("myInventory", "delete") && (
+                  <button
+                    type="button"
+                    onClick={() => handleMoveToTrash(selectedPropertyIds)}
+                    className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px", backgroundColor: "#7A0E2E", borderColor: "#7A0E2E" }}
+                  >
+                    <FontAwesomeIcon icon={faTrash} style={{ fontSize: "10px" }} />
+                    <span>Move to Trash ({selectedPropertyIds.length})</span>
+                  </button>
+                )
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(selectedPropertyIds)}
+                    className="btn btn-sm btn-success text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px" }}
+                  >
+                    <FontAwesomeIcon icon={faUndo} style={{ fontSize: "10px" }} />
+                    <span>Restore ({selectedPropertyIds.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePermanentDelete(selectedPropertyIds)}
+                    className="btn btn-sm btn-danger text-white d-inline-flex align-items-center gap-1.5 px-3 py-1 shadow-xs"
+                    style={{ fontSize: "11.5px", borderRadius: "8px" }}
+                  >
+                    <FontAwesomeIcon icon={faTrash} style={{ fontSize: "10px" }} />
+                    <span>Delete Permanently ({selectedPropertyIds.length})</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -1201,10 +1514,11 @@ const Properties = () => {
             TABULAR FORMAT
         ========================================================================== */}
         {!loading && properties.length > 0 && (
-          <div
-            className="table-responsive rounded-3 border position-relative"
-            style={{ borderColor: "#E2E8F0" }}
-          >
+          <StickyTableWrapper className="mt-3">
+            <div
+              className="table-responsive rounded-3 border position-relative"
+              style={{ borderColor: "#E2E8F0" }}
+            >
             {/* Overlay loading indicator when changing pages */}
             {isFetching && (
               <div
@@ -1230,6 +1544,21 @@ const Properties = () => {
                   className="text-muted text-uppercase fw-bold"
                   style={{ fontSize: "11px", letterSpacing: "0.5px" }}
                 >
+                  <th style={{ width: "40px" }} className="py-3 px-2 text-center">
+                    <input
+                      type="checkbox"
+                      className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                      style={{ width: "16px", height: "16px" }}
+                      checked={
+                        properties.length > 0 &&
+                        properties.every((p) =>
+                          selectedPropertyIds.includes(String(p._id || p.id))
+                        )
+                      }
+                      onChange={handleSelectAll}
+                      title="Select All Properties on Current Page"
+                    />
+                  </th>
                   <th
                     style={{ width: "55px" }}
                     className="py-3 px-3 text-center"
@@ -1290,6 +1619,17 @@ const Properties = () => {
                       className="transition hover:bg-slate-50/60"
                       style={{ borderBottom: "1px solid #F1F5F9" }}
                     >
+                      {/* Checkbox */}
+                      <td className="px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          className="cursor-pointer rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E]"
+                          style={{ width: "16px", height: "16px" }}
+                          checked={selectedPropertyIds.includes(String(propertyId))}
+                          onChange={(e) => handleSelectProperty(e, String(propertyId))}
+                        />
+                      </td>
+
                       {/* Serial Number */}
                       <td className="px-3 text-center text-muted fw-bold small">
                         <span className="badge bg-light text-secondary border px-2 py-1">
@@ -1514,85 +1854,117 @@ const Properties = () => {
                         )}
                       </td>
 
-                      {/* Actions: Approve, Disapprove, Edit, Delete */}
+                      {/* Actions */}
                       <td className="py-3 px-3 text-center">
                         <div className="d-flex align-items-center justify-content-center gap-1.5">
-                          {/* Approve Button */}
-                          <button
-                            type="button"
-                            className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
-                              isApproved
-                                ? "btn-success text-white"
-                                : "btn-outline-success"
-                            }`}
-                            style={{ fontSize: "11px" }}
-                            onClick={() =>
-                              handleUpdateApproval(propertyId, "Approved")
-                            }
-                            disabled={isActionLoading || isApproved}
-                            title={
-                              isApproved
-                                ? "Already Approved"
-                                : "Approve this property"
-                            }
-                          >
-                            <FontAwesomeIcon icon={faCheck} />
-                            <span>Approve</span>
-                          </button>
+                          {activeTab === "active" ? (
+                            <>
+                              {/* Approve Button */}
+                              <button
+                                type="button"
+                                className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
+                                  isApproved
+                                    ? "btn-success text-white"
+                                    : "btn-outline-success"
+                                }`}
+                                style={{ fontSize: "11px" }}
+                                onClick={() =>
+                                  handleUpdateApproval(propertyId, "Approved")
+                                }
+                                disabled={isActionLoading || isApproved}
+                                title={
+                                  isApproved
+                                    ? "Already Approved"
+                                    : "Approve this property"
+                                }
+                              >
+                                <FontAwesomeIcon icon={faCheck} />
+                                <span>Approve</span>
+                              </button>
 
-                          {/* Disapprove Button */}
-                          <button
-                            type="button"
-                            className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
-                              isDisapproved
-                                ? "btn-danger text-white"
-                                : "btn-outline-danger"
-                            }`}
-                            style={{ fontSize: "11px" }}
-                            onClick={() =>
-                              handleUpdateApproval(propertyId, "Disapproved")
-                            }
-                            disabled={isActionLoading || isDisapproved}
-                            title={
-                              isDisapproved
-                                ? "Already Disapproved"
-                                : "Disapprove this property"
-                            }
-                          >
-                            <FontAwesomeIcon icon={faBan} />
-                            <span>Disapprove</span>
-                          </button>
+                              {/* Disapprove Button */}
+                              <button
+                                type="button"
+                                className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1 transition-all ${
+                                  isDisapproved
+                                    ? "btn-danger text-white"
+                                    : "btn-outline-danger"
+                                }`}
+                                style={{ fontSize: "11px" }}
+                                onClick={() =>
+                                  handleUpdateApproval(propertyId, "Disapproved")
+                                }
+                                disabled={isActionLoading || isDisapproved}
+                                title={
+                                  isDisapproved
+                                    ? "Already Disapproved"
+                                    : "Disapprove this property"
+                                }
+                              >
+                                <FontAwesomeIcon icon={faBan} />
+                                <span>Disapprove</span>
+                              </button>
 
-                          {/* Edit Button */}
-                          {can("myInventory", "edit") && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
-                              style={{ fontSize: "11px" }}
-                              onClick={() =>
-                                navigate(`/update-property/${propertyId}`)
-                              }
-                              disabled={isActionLoading}
-                              title="Edit Property"
-                            >
-                              <FontAwesomeIcon icon={faEdit} />
-                              <span>Edit</span>
-                            </button>
-                          )}
+                              {/* Edit Button */}
+                              {can("myInventory", "edit") && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                  style={{ fontSize: "11px" }}
+                                  onClick={() =>
+                                    navigate(`/update-property/${propertyId}`)
+                                  }
+                                  disabled={isActionLoading}
+                                  title="Edit Property"
+                                >
+                                  <FontAwesomeIcon icon={faEdit} />
+                                  <span>Edit</span>
+                                </button>
+                              )}
 
-                          {/* Delete Button */}
-                          {can("myInventory", "delete") && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
-                              style={{ fontSize: "11px" }}
-                              onClick={() => handleDelete(propertyId)}
-                              disabled={isActionLoading}
-                              title="Delete Property"
-                            >
-                              <FontAwesomeIcon icon={faTrash} />
-                              <span>Delete</span>
-                            </button>
+                              {/* Move to Trash Button */}
+                              {can("myInventory", "delete") && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                  style={{ fontSize: "11px" }}
+                                  onClick={() => handleMoveToTrash([propertyId])}
+                                  disabled={isActionLoading}
+                                  title="Move Property to Trash"
+                                >
+                                  <FontAwesomeIcon icon={faTrash} />
+                                  <span>Trash</span>
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {/* Restore Button */}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                style={{ fontSize: "11px" }}
+                                onClick={() => handleRestore([propertyId])}
+                                disabled={isActionLoading}
+                                title="Restore Property from Trash"
+                              >
+                                <FontAwesomeIcon icon={faUndo} />
+                                <span>Restore</span>
+                              </button>
+
+                              {/* Permanently Delete Button */}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 rounded-2 px-2 py-1"
+                                style={{ fontSize: "11px" }}
+                                onClick={() => handlePermanentDelete([propertyId])}
+                                disabled={isActionLoading}
+                                title="Permanently Delete Property"
+                              >
+                                <FontAwesomeIcon icon={faTrash} />
+                                <span>Delete</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -1602,6 +1974,7 @@ const Properties = () => {
               </tbody>
             </table>
           </div>
+          </StickyTableWrapper>
         )}
 
         {/* =========================================================================

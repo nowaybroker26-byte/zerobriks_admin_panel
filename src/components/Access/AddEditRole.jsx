@@ -7,7 +7,9 @@ import { MyContext } from "../../App";
 import {
   MODULE_SCHEMA,
   buildEmptyPermissions,
+  buildFullPermissions,
   normalizeRole,
+  DEFAULT_ROLES,
 } from "../../permissions/permissionConfig";
 
 const ACTIONS = ["view", "add", "edit", "delete", "approve"];
@@ -44,7 +46,10 @@ const AddEditRole = () => {
           })
           .then((res) => {
             if (Array.isArray(res.data) && setRoles) {
-              const list = res.data.map(normalizeRole);
+              const fetched = res.data.map(normalizeRole);
+              const hasSuperAdmin = fetched.some((r) => r.isSuperAdmin);
+              const superAdmin = DEFAULT_ROLES.find((r) => r.isSuperAdmin);
+              const list = !hasSuperAdmin && superAdmin ? [superAdmin, ...fetched] : fetched;
               setRoles(list);
               const found = list.find((r) => r.roleId === roleId);
               if (found) {
@@ -77,6 +82,28 @@ const AddEditRole = () => {
     }));
   };
 
+  const handleSelectAll = () => {
+    if (isReadOnly) return;
+    setPermissions(buildFullPermissions());
+  };
+
+  const handleClearAll = () => {
+    if (isReadOnly) return;
+    setPermissions(buildEmptyPermissions());
+  };
+
+  const handleToggleRow = (mod) => {
+    if (isReadOnly) return;
+    const allChecked = mod.actions.every((a) => !!permissions[mod.key]?.[a]);
+    setPermissions((prev) => ({
+      ...prev,
+      [mod.key]: mod.actions.reduce((acc, a) => {
+        acc[a] = !allChecked;
+        return acc;
+      }, { ...prev[mod.key] }),
+    }));
+  };
+
   const handleSave = async (e) => {
     if (e) e.preventDefault();
     if (!roleName.trim()) {
@@ -95,20 +122,48 @@ const AddEditRole = () => {
       const method = editingRole ? axios.put : axios.post;
       const token = sessionStorage.getItem("token");
 
-      await method(
+      const res = await method(
         url,
         {
-          role_name: roleName,
-          description,
+          role_name: roleName.trim(),
+          description: description.trim(),
           permissions,
         },
         { headers: { Authorization: `Token ${token}` } }
       );
 
+      const savedRole = normalizeRole(res.data);
+      if (savedRole && setRoles) {
+        setRoles((prev) => {
+          const list = prev || [];
+          const exists = list.some((r) => r.roleId === savedRole.roleId);
+          if (exists) {
+            return list.map((r) => (r.roleId === savedRole.roleId ? savedRole : r));
+          }
+          return [...list, savedRole];
+        });
+      }
+
       navigate(backPath);
     } catch (err) {
       console.error("Failed to save role:", err);
-      setError(err.response?.data?.error || "Failed to save role.");
+      let errMsg = "Failed to save role.";
+      if (err.response?.data) {
+        if (typeof err.response.data === "string") {
+          errMsg = err.response.data;
+        } else if (err.response.data.error) {
+          errMsg = err.response.data.error;
+        } else if (err.response.data.detail) {
+          errMsg = err.response.data.detail;
+        } else if (typeof err.response.data === "object") {
+          const firstKey = Object.keys(err.response.data)[0];
+          if (firstKey) {
+            const val = err.response.data[firstKey];
+            errMsg = Array.isArray(val) ? `${firstKey}: ${val[0]}` : String(val);
+          }
+        }
+      }
+      setError(errMsg);
     } finally {
       setSaving(false);
     }
@@ -236,12 +291,36 @@ const AddEditRole = () => {
 
         {/* Permissions Table Matrix */}
         <div className="mb-2">
-          <h5 className="fw-bold text-dark mb-2" style={{ fontSize: "15px" }}>
-            Module Permission Matrix
-          </h5>
-          <p className="text-muted small mb-3">
-            Check the appropriate actions this role is authorized to perform within each module.
-          </p>
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-2">
+            <div>
+              <h5 className="fw-bold text-dark mb-1" style={{ fontSize: "15px" }}>
+                Module Permission Matrix
+              </h5>
+              <p className="text-muted small mb-0">
+                Check the appropriate actions this role is authorized to perform within each module. Click a module name to toggle all its actions.
+              </p>
+            </div>
+            {!isReadOnly && (
+              <div className="d-flex gap-2 mt-2 mt-sm-0">
+                <button
+                  type="button"
+                  onClick={handleSelectAll}
+                  className="btn btn-sm btn-outline-secondary px-3 py-1 rounded-pill fw-medium"
+                  style={{ fontSize: "12px" }}
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="btn btn-sm btn-outline-secondary px-3 py-1 rounded-pill fw-medium"
+                  style={{ fontSize: "12px" }}
+                >
+                  Clear All
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="table-responsive rounded-3 border" style={{ borderColor: "#E2E8F0" }}>
             <table className="table table-hover align-middle mb-0">
@@ -272,8 +351,13 @@ const AddEditRole = () => {
                     className="transition"
                     style={{ borderBottom: "1px solid #F1F5F9" }}
                   >
-                    <td className="py-3 px-3">
-                      <span className="fw-semibold text-dark d-block">
+                    <td
+                      className="py-3 px-3"
+                      onClick={() => handleToggleRow(mod)}
+                      style={{ cursor: isReadOnly ? "default" : "pointer" }}
+                      title={isReadOnly ? "" : "Click to toggle all permissions for this module"}
+                    >
+                      <span className="fw-semibold text-dark d-block user-select-none">
                         {mod.label}
                       </span>
                     </td>

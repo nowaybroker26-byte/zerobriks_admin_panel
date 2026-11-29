@@ -1,4 +1,4 @@
-import { EP, API_BASE_URL } from "../../Api/endpoints";
+import { EP } from "../../Api/endpoints";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -19,6 +19,8 @@ import {
   faFilter,
 } from "@fortawesome/free-solid-svg-icons";
 import UserTrackingModal from "./UserTrackingModal";
+import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
+import StickyTableWrapper from "../Common/StickyTableWrapper";
 
 const getCustomerId = (item) => {
   if (item?.customer_id && String(item.customer_id).trim()) {
@@ -424,13 +426,7 @@ const DeveloperList = () => {
             )}
           </div>
 
-          <div
-            className="flex items-center gap-2.5 overflow-x-auto pb-1"
-            style={{
-              scrollbarWidth: "thin",
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
+          <HorizontalScrollContainer gap="10px" btnHeight="36px">
             {/* 1. Search */}
             <div className="flex-shrink-0" style={{ width: "230px" }}>
               <div className="relative">
@@ -687,11 +683,12 @@ const DeveloperList = () => {
                 <option value={100}>100 / page</option>
               </select>
             </div>
-          </div>
+          </HorizontalScrollContainer>
         </div>
 
         {/* Table Content */}
-        <div className="overflow-x-auto mt-4">
+        <StickyTableWrapper className="mt-4">
+          <div className="overflow-x-auto">
           <table className="table table-hover align-middle border-separate border-spacing-0 w-full mb-0">
             <thead style={{ backgroundColor: "#7A0E2E", color: "#fff" }}>
               <tr>
@@ -887,6 +884,7 @@ const DeveloperList = () => {
             </tbody>
           </table>
         </div>
+        </StickyTableWrapper>
 
         {/* Pagination at bottom */}
         {!loading && filteredItems.length > 0 && (

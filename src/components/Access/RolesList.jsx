@@ -13,7 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { MyContext } from "../../App";
-import { normalizeRole } from "../../permissions/permissionConfig";
+import { normalizeRole, DEFAULT_ROLES } from "../../permissions/permissionConfig";
 
 const RolesList = () => {
   const navigate = useNavigate();
@@ -33,7 +33,16 @@ const RolesList = () => {
         headers: { Authorization: `Token ${token}` },
       })
       .then((res) => {
-        setRoles(res.data.map(normalizeRole));
+        if (Array.isArray(res.data)) {
+          const fetched = res.data.map(normalizeRole);
+          const hasSuperAdmin = fetched.some((r) => r.isSuperAdmin);
+          const superAdmin = DEFAULT_ROLES.find((r) => r.isSuperAdmin);
+          if (!hasSuperAdmin && superAdmin) {
+            setRoles([superAdmin, ...fetched]);
+          } else {
+            setRoles(fetched);
+          }
+        }
       })
       .catch((error) => {
         console.error("Failed to fetch roles:", error);

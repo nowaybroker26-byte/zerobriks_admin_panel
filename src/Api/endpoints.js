@@ -3,7 +3,20 @@
 // and the base URL as REACT_APP_API_BASE_URL. Edit .env, never the components.
 // Restart `npm start` after changing .env (Create React App reads it at startup).
 
-const BASE = (process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000').replace(/\/+$/, '');
+const getDefaultBase = () => {
+  if (process.env.REACT_APP_API_BASE_URL) {
+    return process.env.REACT_APP_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    const host = window.location.hostname;
+    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.includes('loca.lt')) {
+      return `http://${host}:8000`;
+    }
+  }
+  return 'http://localhost:8000';
+};
+
+const BASE = getDefaultBase().replace(/\/+$/, '');
 
 export const API_BASE_URL = BASE;
 
@@ -97,6 +110,11 @@ const DEFAULTS = {
   CUST_API_REMOVE_PROJECT_IMAGE: '/cust_api/remove_project_image',
   CUST_API_REMOVE_PROPERTY_AMENITY: '/cust_api/remove_property_amenity',
   CUST_API_RESTORE_USER: '/cust_api/restore_user',
+  CUST_API_RESTORE_PROPERTY: '/cust_api/restore_property',
+  CUST_API_PERMANENT_DELETE_PROPERTY: '/cust_api/permanent_delete_property',
+  CUST_API_RESTORE_PROJECT: '/cust_api/restore_project',
+  CUST_API_PERMANENT_DELETE_PROJECT: '/cust_api/permanent_delete_project',
+  API_DELETE_USERS_ADMIN: '/api/delete_users_admin',
   ROLES_CREATE: '/roles/create',
   ROLES_DELETE: '/roles/delete/',
   ROLES_LIST: '/roles/list',
@@ -206,6 +224,11 @@ export const EP = {
   CUST_API_REMOVE_PROJECT_IMAGE: url(process.env.REACT_APP_EP_CUST_API_REMOVE_PROJECT_IMAGE, 'REACT_APP_EP_CUST_API_REMOVE_PROJECT_IMAGE', 'CUST_API_REMOVE_PROJECT_IMAGE'),
   CUST_API_REMOVE_PROPERTY_AMENITY: url(process.env.REACT_APP_EP_CUST_API_REMOVE_PROPERTY_AMENITY, 'REACT_APP_EP_CUST_API_REMOVE_PROPERTY_AMENITY', 'CUST_API_REMOVE_PROPERTY_AMENITY'),
   CUST_API_RESTORE_USER: url(process.env.REACT_APP_EP_CUST_API_RESTORE_USER, 'REACT_APP_EP_CUST_API_RESTORE_USER', 'CUST_API_RESTORE_USER'),
+  CUST_API_RESTORE_PROPERTY: url(process.env.REACT_APP_EP_CUST_API_RESTORE_PROPERTY, 'REACT_APP_EP_CUST_API_RESTORE_PROPERTY', 'CUST_API_RESTORE_PROPERTY'),
+  CUST_API_PERMANENT_DELETE_PROPERTY: url(process.env.REACT_APP_EP_CUST_API_PERMANENT_DELETE_PROPERTY, 'REACT_APP_EP_CUST_API_PERMANENT_DELETE_PROPERTY', 'CUST_API_PERMANENT_DELETE_PROPERTY'),
+  CUST_API_RESTORE_PROJECT: url(process.env.REACT_APP_EP_CUST_API_RESTORE_PROJECT, 'REACT_APP_EP_CUST_API_RESTORE_PROJECT', 'CUST_API_RESTORE_PROJECT'),
+  CUST_API_PERMANENT_DELETE_PROJECT: url(process.env.REACT_APP_EP_CUST_API_PERMANENT_DELETE_PROJECT, 'REACT_APP_EP_CUST_API_PERMANENT_DELETE_PROJECT', 'CUST_API_PERMANENT_DELETE_PROJECT'),
+  API_DELETE_USERS_ADMIN: url(process.env.REACT_APP_EP_API_DELETE_USERS_ADMIN, 'REACT_APP_EP_API_DELETE_USERS_ADMIN', 'API_DELETE_USERS_ADMIN'),
   ROLES_CREATE: url(process.env.REACT_APP_EP_ROLES_CREATE, 'REACT_APP_EP_ROLES_CREATE', 'ROLES_CREATE'),
   ROLES_DELETE: url(process.env.REACT_APP_EP_ROLES_DELETE, 'REACT_APP_EP_ROLES_DELETE', 'ROLES_DELETE'),
   ROLES_LIST: url(process.env.REACT_APP_EP_ROLES_LIST, 'REACT_APP_EP_ROLES_LIST', 'ROLES_LIST'),

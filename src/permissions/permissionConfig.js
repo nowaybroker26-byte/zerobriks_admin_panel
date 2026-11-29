@@ -4,9 +4,9 @@
 // permanently not applicable, not just unchecked.
 export const MODULE_SCHEMA = [
   { key: "admin",         label: "Admin",         actions: ["view", "add", "approve"] },
-  { key: "myInventory",   label: "My Inventory",  actions: ["view", "add", "edit", "delete", "approve"] },
+  { key: "myInventory",   label: "Property Directory",  actions: ["view", "add", "edit", "delete", "approve"] },
   { key: "projects",      label: "Projects",      actions: ["view", "add", "edit", "delete", "approve"] },
-  { key: "users",         label: "Users",         actions: ["view", "approve"] },
+  { key: "users",         label: "Users",         actions: ["view", "approve", "delete"] },
   { key: "notifications", label: "Notifications", actions: ["view", "add"] },
   { key: "plans",         label: "Plans",         actions: ["view", "add", "edit", "delete"] },
   { key: "inquiries",     label: "Inquiries",     actions: ["view", "approve"] },
@@ -18,7 +18,7 @@ export const MODULE_SCHEMA = [
   { key: "legal",         label: "Legal",         actions: ["view"] },
 ];
 
-const ALL_ACTIONS = ["view", "add", "edit", "delete", "approve"];
+export const ALL_ACTIONS = ["view", "add", "edit", "delete", "approve"];
 
 // Builds a fully-granted permissions object for a module list — used for Super Admin
 // and as a starting point for "check every box" style role creation.
@@ -65,7 +65,7 @@ export const DEFAULT_ROLES = [
       admin:         { view: true, add: true, approve: true },
       myInventory:   { view: true, add: true, edit: true, delete: true, approve: true },
       projects:      { view: true, add: true, edit: true, delete: true, approve: true },
-      users:         { view: true, approve: true },
+      users:         { view: true, approve: true, delete: true },
       notifications: { view: true, add: true },
       plans:         { view: true, add: true, edit: true, delete: true },
       inquiries:     { view: true, approve: true },
@@ -87,7 +87,7 @@ export const DEFAULT_ROLES = [
       admin:         { view: true, add: false, approve: true },
       myInventory:   { view: true, add: true, edit: true, delete: false, approve: true },
       projects:      { view: true, add: true, edit: true, delete: false, approve: true },
-      users:         { view: true, approve: false },
+      users:         { view: true, approve: false, delete: false },
       notifications: { view: true, add: false },
       plans:         { view: true, add: true, edit: true, delete: false },
       inquiries:     { view: true, approve: true },
