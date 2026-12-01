@@ -16,6 +16,7 @@ import {
   faFilePdf,
   faFileExcel,
   faTrash,
+  faEdit,
 } from "@fortawesome/free-solid-svg-icons";
 
 import Swal from "sweetalert2";
@@ -24,6 +25,7 @@ import pdfMake from "pdfmake/build/pdfmake";
 import pdfFonts from "pdfmake/build/vfs_fonts";
 import { MyContext } from "../../App";
 import UserTrackingModal from "./UserTrackingModal";
+import EditCustomerModal from "./EditCustomerModal";
 import { Users, User, Building2, UserCheck } from "lucide-react";
 import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
 import StickyTableWrapper from "../Common/StickyTableWrapper";
@@ -158,6 +160,10 @@ const CustomerList = () => {
   // User 360° Tracking Dossier Modal State
   const [selectedUserForTracking, setSelectedUserForTracking] = useState(null);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
+
+  // Edit Customer Modal State
+  const [selectedCustomerForEdit, setSelectedCustomerForEdit] = useState(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   // Sync URL query params (?search=ZB-CU-2B379E&type=Builder&track=ZB-CU-2B379E)
   useEffect(() => {
@@ -905,6 +911,34 @@ const CustomerList = () => {
     setIsTrackingModalOpen(true);
   };
 
+  const handleOpenEditModal = (customer) => {
+    setSelectedCustomerForEdit({
+      ...customer,
+      customer_id: getCustomerId(customer),
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const handleCloseEditModal = () => {
+    setIsEditModalOpen(false);
+    setSelectedCustomerForEdit(null);
+  };
+
+  const handleCustomerUpdated = (updatedCustomer) => {
+    const updatedId = String(updatedCustomer._id || "");
+    setCustomers((prev) =>
+      prev.map((c) =>
+        String(c._id) === updatedId ? { ...c, ...updatedCustomer } : c
+      )
+    );
+    if (selectedUserForTracking && String(selectedUserForTracking._id) === updatedId) {
+      setSelectedUserForTracking((prev) => ({
+        ...prev,
+        ...updatedCustomer,
+      }));
+    }
+  };
+
   const handleCopyId = (e, cid) => {
     e.stopPropagation();
     if (navigator.clipboard) {
@@ -1020,6 +1054,8 @@ const CustomerList = () => {
             )
           );
         }}
+        onUserUpdated={handleCustomerUpdated}
+        availableCities={availableCities}
       />
     );
   }
@@ -2005,6 +2041,27 @@ const CustomerList = () => {
                           className="flex items-center justify-center gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
+                          {/* Edit Customer Button */}
+                          {(!can || can("users", "update") || can("users", "edit")) && (
+                            <button
+                              type="button"
+                              className="btn btn-sm text-xs py-1 px-2 rounded-lg font-medium shadow-none transition-all d-inline-flex align-items-center gap-1 border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
+                              style={{
+                                height: "28px",
+                                fontSize: "11px",
+                                fontWeight: "600",
+                              }}
+                              onClick={() => handleOpenEditModal(customer)}
+                              title="Edit Customer Details"
+                            >
+                              <FontAwesomeIcon
+                                icon={faEdit}
+                                style={{ fontSize: "10px" }}
+                              />
+                              <span>Edit</span>
+                            </button>
+                          )}
+
                           {/* Clean, Compact Track User Button */}
                           <button
                             className="btn btn-sm text-xs py-1 px-2.5 rounded-lg text-white font-medium shadow-none transition-all d-inline-flex align-items-center gap-1"
@@ -2192,6 +2249,15 @@ const CustomerList = () => {
           </div>
         </div>
       </div>
+
+      {/* Edit Customer Modal */}
+      <EditCustomerModal
+        isOpen={isEditModalOpen}
+        onClose={handleCloseEditModal}
+        customer={selectedCustomerForEdit}
+        onCustomerUpdated={handleCustomerUpdated}
+        availableCities={availableCities}
+      />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { EP } from '../../Api/endpoints';
 import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
+import Swal from "sweetalert2";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faUser,
@@ -15,6 +16,7 @@ import {
   faQuoteLeft,
   faTimes,
   faUndo,
+  faTrashAlt,
 } from "@fortawesome/free-solid-svg-icons";
 import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
 import StickyTableWrapper from "../Common/StickyTableWrapper";
@@ -28,6 +30,8 @@ const FeedbackList = () => {
   const [sortOrder, setSortOrder] = useState("desc"); // 'desc' = highest rating first
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [selectedFeedbackIds, setSelectedFeedbackIds] = useState([]);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch feedbacks from API
   const fetchFeedbacks = async () => {
@@ -107,6 +111,95 @@ const FeedbackList = () => {
     const startIndex = (currentPage - 1) * pageSize;
     return filteredFeedbacks.slice(startIndex, startIndex + pageSize);
   }, [filteredFeedbacks, currentPage, pageSize]);
+
+  // Bulk Selection Logic
+  const isAllPageSelected = useMemo(() => {
+    if (paginatedFeedbacks.length === 0) return false;
+    return paginatedFeedbacks.every((fb) => selectedFeedbackIds.includes(fb._id));
+  }, [paginatedFeedbacks, selectedFeedbackIds]);
+
+  const toggleSelectAll = () => {
+    if (isAllPageSelected) {
+      const pageIds = paginatedFeedbacks.map((fb) => fb._id);
+      setSelectedFeedbackIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      const pageIds = paginatedFeedbacks.map((fb) => fb._id);
+      setSelectedFeedbackIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const toggleSelectFeedback = (id) => {
+    setSelectedFeedbackIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  // Delete Single or Multiple Feedbacks
+  const handleDeleteFeedbacks = async (idsToDelete) => {
+    if (!idsToDelete || idsToDelete.length === 0) return;
+    const count = idsToDelete.length;
+
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Delete Feedback?" : `Delete ${count} Feedbacks?`,
+      text: count === 1
+        ? "This feedback review will be permanently deleted from the database."
+        : `These ${count} selected reviews will be permanently deleted from the database.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#7A0E2E",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Delete" : `Yes, Delete ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: {
+        popup: "rounded-2xl shadow-xl",
+        confirmButton: "rounded-xl text-xs font-semibold px-4 py-2",
+        cancelButton: "rounded-xl text-xs font-semibold px-4 py-2",
+      },
+    });
+
+    if (confirm.isConfirmed) {
+      setIsDeleting(true);
+      try {
+        const response = await fetch(EP.API_DELETE_FEEDBACKS_ADMIN, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ feedback_ids: idsToDelete }),
+        });
+        const data = await response.json();
+
+        if (response.ok && data.status === 1) {
+          Swal.fire({
+            icon: "success",
+            title: "Deleted!",
+            text: data.msg || `${count} feedback(s) deleted successfully.`,
+            timer: 2000,
+            showConfirmButton: false,
+            toast: true,
+            position: "top-end",
+          });
+          setSelectedFeedbackIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
+          fetchFeedbacks();
+        } else {
+          Swal.fire({
+            icon: "error",
+            title: "Error",
+            text: data.msg || "Failed to delete feedback(s).",
+            confirmButtonColor: "#7A0E2E",
+          });
+        }
+      } catch (err) {
+        console.error("Error deleting feedback:", err);
+        Swal.fire({
+          icon: "error",
+          title: "Error",
+          text: "Unable to connect to the server.",
+          confirmButtonColor: "#7A0E2E",
+        });
+      } finally {
+        setIsDeleting(false);
+      }
+    }
+  };
 
   // Star render helper
   const renderStars = (rating) => {
@@ -362,6 +455,41 @@ const FeedbackList = () => {
         </div>
 
         {/* ================================================================
+            BULK ACTION BAR (When Feedbacks are Selected)
+        ================================================================= */}
+        {selectedFeedbackIds.length > 0 && (
+          <div className="mb-3 p-3 bg-rose-50 border border-[#7A0E2E]/20 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-[#7A0E2E] text-white flex items-center justify-center text-xs font-bold">
+                {selectedFeedbackIds.length}
+              </span>
+              <span className="text-xs font-bold text-gray-800">
+                Feedback{selectedFeedbackIds.length > 1 ? "s" : ""} selected for deletion
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setSelectedFeedbackIds([])}
+                className="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer"
+              >
+                Deselect All
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteFeedbacks(selectedFeedbackIds)}
+                disabled={isDeleting}
+                className="px-3.5 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <FontAwesomeIcon icon={faTrashAlt} className="text-xs" />
+                <span>Delete Selected ({selectedFeedbackIds.length})</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
             FEEDBACKS DATA TABLE (With In-Table Loader & Empty State)
         ================================================================= */}
         <StickyTableWrapper className="mt-3">
@@ -372,6 +500,18 @@ const FeedbackList = () => {
           >
             <thead>
               <tr>
+                <th
+                  className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                  style={{ backgroundColor: "#7A0E2E", width: "40px" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isAllPageSelected}
+                    onChange={toggleSelectAll}
+                    className="w-4 h-4 rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E] cursor-pointer"
+                    title={isAllPageSelected ? "Deselect All on Page" : "Select All on Page"}
+                  />
+                </th>
                 <th
                   className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
                   style={{ backgroundColor: "#7A0E2E", width: "45px" }}
@@ -401,10 +541,16 @@ const FeedbackList = () => {
                 </th>
                 <th
                   className="py-3 px-3 text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "300px" }}
+                  style={{ backgroundColor: "#7A0E2E", minWidth: "280px" }}
                 >
                   <FontAwesomeIcon icon={faCommentDots} className="mr-1.5 text-amber-300" />
                   Customer Feedback
+                </th>
+                <th
+                  className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                  style={{ backgroundColor: "#7A0E2E", width: "80px" }}
+                >
+                  Action
                 </th>
               </tr>
             </thead>
@@ -412,7 +558,7 @@ const FeedbackList = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-12">
+                  <td colSpan={7} className="text-center py-12">
                     <div
                       className="spinner-border text-danger"
                       role="status"
@@ -427,7 +573,7 @@ const FeedbackList = () => {
                 </tr>
               ) : filteredFeedbacks.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-12">
+                  <td colSpan={7} className="text-center py-12">
                     <div
                       className="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
                       style={{
@@ -472,13 +618,25 @@ const FeedbackList = () => {
               ) : (
                 paginatedFeedbacks.map((feedback, index) => {
                   const rowNumber = (currentPage - 1) * pageSize + index + 1;
+                  const isSelected = selectedFeedbackIds.includes(feedback._id);
 
                   return (
                     <tr
                       key={feedback._id || index}
-                      className="hover:bg-rose-50/20 transition-colors"
+                      className={`transition-colors ${
+                        isSelected ? "bg-rose-50/60 hover:bg-rose-50/80" : "hover:bg-rose-50/20"
+                      }`}
                       style={{ borderBottom: "1px solid #F1F5F9" }}
                     >
+                      <td className="px-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectFeedback(feedback._id)}
+                          className="w-4 h-4 rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E] cursor-pointer"
+                        />
+                      </td>
+
                       <td className="px-3 text-center text-gray-500 font-semibold text-xs">
                         {rowNumber}
                       </td>
@@ -570,6 +728,19 @@ const FeedbackList = () => {
                           />
                           <span>{feedback.feedback_msg || "No comments provided."}</span>
                         </div>
+                      </td>
+
+                      {/* Action */}
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFeedbacks([feedback._id])}
+                          disabled={isDeleting}
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-all cursor-pointer"
+                          title="Delete this review"
+                        >
+                          <FontAwesomeIcon icon={faTrashAlt} className="text-xs" />
+                        </button>
                       </td>
                     </tr>
                   );

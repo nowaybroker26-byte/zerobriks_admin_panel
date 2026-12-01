@@ -21,6 +21,7 @@ import {
   faBuilding,
   faImage,
   faUndo,
+  faTrashAlt,
 } from "@fortawesome/free-solid-svg-icons";
 import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
 import StickyTableWrapper from "../Common/StickyTableWrapper";
@@ -39,6 +40,8 @@ const Offers = () => {
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [selectedOfferIds, setSelectedOfferIds] = useState([]);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch Offers
   const fetchOffers = async () => {
@@ -250,6 +253,99 @@ const Offers = () => {
     const startIndex = (currentPage - 1) * pageSize;
     return filteredOffers.slice(startIndex, startIndex + pageSize);
   }, [filteredOffers, currentPage, pageSize]);
+
+  // Bulk Selection Logic
+  const isAllPageSelected = useMemo(() => {
+    if (paginatedOffers.length === 0) return false;
+    return paginatedOffers.every((o) => selectedOfferIds.includes(o._id));
+  }, [paginatedOffers, selectedOfferIds]);
+
+  const toggleSelectAll = () => {
+    if (isAllPageSelected) {
+      const pageIds = paginatedOffers.map((o) => o._id);
+      setSelectedOfferIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      const pageIds = paginatedOffers.map((o) => o._id);
+      setSelectedOfferIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const toggleSelectOffer = (id) => {
+    setSelectedOfferIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  // Delete Single or Multiple Offers
+  const handleDeleteOffer = async (offerIdsToDelete) => {
+    if (!offerIdsToDelete || offerIdsToDelete.length === 0) return;
+    const count = offerIdsToDelete.length;
+
+    const confirm = await Swal.fire({
+      title: count === 1 ? "Delete Promotional Offer?" : `Delete ${count} Offers?`,
+      text: count === 1
+        ? "This promotional offer will be removed from the platform and mobile app."
+        : `These ${count} selected offers will be removed from the platform and mobile app.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#7A0E2E",
+      cancelButtonColor: "#64748B",
+      confirmButtonText: count === 1 ? "Yes, Delete" : `Yes, Delete ${count}`,
+      cancelButtonText: "Cancel",
+      customClass: {
+        popup: "rounded-2xl shadow-xl",
+        confirmButton: "rounded-xl text-xs font-semibold px-4 py-2",
+        cancelButton: "rounded-xl text-xs font-semibold px-4 py-2",
+      },
+    });
+
+    if (confirm.isConfirmed) {
+      setIsDeleting(true);
+      try {
+        const payload = count === 1
+          ? { offer_auto_id: offerIdsToDelete[0], offer_id: offerIdsToDelete[0] }
+          : { offer_ids: offerIdsToDelete };
+
+        const res = await fetch(EP.CUST_API_DELETE_OFFER, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+
+        if (res.ok && data.status === 1) {
+          Swal.fire({
+            icon: "success",
+            title: "Deleted!",
+            text: data.detail || `${count} offer(s) deleted successfully.`,
+            timer: 2000,
+            showConfirmButton: false,
+            toast: true,
+            position: "top-end",
+          });
+          setSelectedOfferIds((prev) => prev.filter((id) => !offerIdsToDelete.includes(id)));
+          fetchOffers();
+        } else {
+          Swal.fire({
+            icon: "error",
+            title: "Error",
+            text: data.detail || "Failed to delete offer(s).",
+            confirmButtonColor: "#7A0E2E",
+          });
+        }
+      } catch (err) {
+        console.error("Error deleting offer:", err);
+        Swal.fire({
+          icon: "error",
+          title: "Error",
+          text: "Unable to connect to the server.",
+          confirmButtonColor: "#7A0E2E",
+        });
+      } finally {
+        setIsDeleting(false);
+      }
+    }
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-6" style={{ minHeight: "100vh" }}>
@@ -474,65 +570,110 @@ const Offers = () => {
         </div>
 
         {/* ================================================================
+            BULK ACTION BAR (When Offers are Selected)
+        ================================================================= */}
+        {selectedOfferIds.length > 0 && (
+          <div className="mb-3 p-3 bg-rose-50 border border-[#7A0E2E]/20 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-[#7A0E2E] text-white flex items-center justify-center text-xs font-bold">
+                {selectedOfferIds.length}
+              </span>
+              <span className="text-xs font-bold text-gray-800">
+                Offer{selectedOfferIds.length > 1 ? "s" : ""} selected for deletion
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setSelectedOfferIds([])}
+                className="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer"
+              >
+                Deselect All
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteOffer(selectedOfferIds)}
+                disabled={isDeleting}
+                className="px-3.5 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <FontAwesomeIcon icon={faTrashAlt} className="text-xs" />
+                <span>Delete Selected ({selectedOfferIds.length})</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
             OFFERS DATA TABLE (With In-Table Loader & Empty State)
         ================================================================= */}
         <StickyTableWrapper className="mt-3">
           <div className="overflow-x-auto">
-          <table
-            className="table table-hover align-middle border-separate border-spacing-0 w-full"
-            style={{ borderRadius: "10px", overflow: "hidden" }}
-          >
-            <thead>
-              <tr>
-                <th
-                  className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", width: "45px" }}
-                >
-                  #
-                </th>
-                <th
-                  className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", width: "80px" }}
-                >
-                  <FontAwesomeIcon icon={faImage} className="mr-1 text-amber-300" />
-                  Visual
-                </th>
-                <th
-                  className="py-3 px-3 text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "200px" }}
-                >
-                  <FontAwesomeIcon icon={faTag} className="mr-1.5 text-amber-300" />
-                  Offer & Developer
-                </th>
-                <th
-                  className="py-3 px-3 text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "260px" }}
-                >
-                  <FontAwesomeIcon icon={faFileAlt} className="mr-1.5 text-amber-300" />
-                  Description
-                </th>
-                <th
-                  className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "130px" }}
-                >
-                  <FontAwesomeIcon icon={faCheckCircle} className="mr-1.5 text-amber-300" />
-                  Status
-                </th>
-                {canApprove && (
+            <table
+              className="table table-hover align-middle border-separate border-spacing-0 w-full"
+              style={{ borderRadius: "10px", overflow: "hidden" }}
+            >
+              <thead>
+                <tr>
                   <th
                     className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
-                    style={{ backgroundColor: "#7A0E2E", width: "120px" }}
+                    style={{ backgroundColor: "#7A0E2E", width: "40px" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isAllPageSelected}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E] cursor-pointer"
+                      title={isAllPageSelected ? "Deselect All on Page" : "Select All on Page"}
+                    />
+                  </th>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", width: "45px" }}
+                  >
+                    #
+                  </th>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", width: "80px" }}
+                  >
+                    <FontAwesomeIcon icon={faImage} className="mr-1 text-amber-300" />
+                    Visual
+                  </th>
+                  <th
+                    className="py-3 px-3 text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "200px" }}
+                  >
+                    <FontAwesomeIcon icon={faTag} className="mr-1.5 text-amber-300" />
+                    Offer & Developer
+                  </th>
+                  <th
+                    className="py-3 px-3 text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "260px" }}
+                  >
+                    <FontAwesomeIcon icon={faFileAlt} className="mr-1.5 text-amber-300" />
+                    Description
+                  </th>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "130px" }}
+                  >
+                    <FontAwesomeIcon icon={faCheckCircle} className="mr-1.5 text-amber-300" />
+                    Status
+                  </th>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-semibold uppercase tracking-wider text-white"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "160px" }}
                   >
                     Action
                   </th>
-                )}
-              </tr>
-            </thead>
+                </tr>
+              </thead>
 
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={canApprove ? 6 : 5} className="text-center py-12">
+                  <td colSpan={7} className="text-center py-12">
                     <div
                       className="spinner-border text-danger"
                       role="status"
@@ -547,7 +688,7 @@ const Offers = () => {
                 </tr>
               ) : filteredOffers.length === 0 ? (
                 <tr>
-                  <td colSpan={canApprove ? 6 : 5} className="text-center py-12">
+                  <td colSpan={7} className="text-center py-12">
                     <div
                       className="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
                       style={{
@@ -567,24 +708,16 @@ const Offers = () => {
                         ? "Promotional offers created by developers will appear here for review."
                         : "Try adjusting your search query or status filter."}
                     </p>
-                    {searchQuery || statusFilter !== "all" ? (
+                    {(searchQuery || statusFilter !== "all") && (
                       <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-lg text-xs font-semibold"
                         onClick={() => {
                           setSearchQuery("");
                           setStatusFilter("all");
                         }}
-                        className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-lg text-xs font-semibold"
                       >
                         Clear Filters
-                      </button>
-                    ) : (
-                      <button
-                        onClick={fetchOffers}
-                        className="btn btn-sm text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs"
-                        style={{ backgroundColor: "#7A0E2E" }}
-                      >
-                        <FontAwesomeIcon icon={faSyncAlt} className="me-1" />
-                        Reload
                       </button>
                     )}
                   </td>
@@ -593,39 +726,46 @@ const Offers = () => {
                 paginatedOffers.map((offer, index) => {
                   const rowNumber = (currentPage - 1) * pageSize + index + 1;
                   const imgSrc = getImageUrl(offer.offer_img);
+                  const isSelected = selectedOfferIds.includes(offer._id);
 
                   return (
                     <tr
                       key={offer._id || index}
-                      className="hover:bg-rose-50/20 transition-colors"
+                      className={`hover:bg-rose-50/20 transition-colors ${isSelected ? "bg-rose-50/40" : ""}`}
                       style={{ borderBottom: "1px solid #F1F5F9" }}
                     >
+                      {/* Checkbox */}
+                      <td className="py-3 px-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOffer(offer._id)}
+                          className="w-4 h-4 rounded border-gray-300 text-[#7A0E2E] focus:ring-[#7A0E2E] cursor-pointer"
+                        />
+                      </td>
+
+                      {/* # */}
                       <td className="px-3 text-center text-gray-500 font-semibold text-xs">
                         {rowNumber}
                       </td>
 
-                      {/* Visual Thumbnail */}
-                      <td className="py-3 px-2 text-center">
+                      {/* Visual / Thumbnail */}
+                      <td className="py-3 px-3 text-center">
                         {imgSrc ? (
                           <img
                             src={imgSrc}
                             alt={offer.offer_name || "Offer"}
-                            className="rounded-lg border object-cover shadow-xs inline-block"
-                            style={{
-                              width: "48px",
-                              height: "48px",
-                              borderColor: "#E2E8F0",
-                            }}
+                            className="w-12 h-12 object-cover rounded-lg border border-gray-200 mx-auto shadow-xs"
                             onError={(e) => {
                               e.target.style.display = "none";
                             }}
                           />
                         ) : (
                           <div
-                            className="rounded-lg inline-flex items-center justify-center bg-gray-50 border text-gray-400"
-                            style={{ width: "48px", height: "48px" }}
+                            className="w-10 h-10 rounded-lg mx-auto flex items-center justify-center text-gray-400"
+                            style={{ backgroundColor: "#F8FAFC" }}
                           >
-                            <FontAwesomeIcon icon={faGift} className="opacity-40" />
+                            <FontAwesomeIcon icon={faImage} className="text-sm" />
                           </div>
                         )}
                       </td>
@@ -666,31 +806,31 @@ const Offers = () => {
 
                       {/* Status */}
                       <td className="py-3 px-3 text-center">
-                        {offer.status === "Pending" && (
-                          <span
-                            className="badge rounded-pill px-2.5 py-1 font-semibold inline-flex items-center gap-1"
-                            style={{
-                              backgroundColor: "rgba(245, 158, 11, 0.12)",
-                              color: "#b45309",
-                              fontSize: "11px",
-                            }}
-                          >
-                            <FontAwesomeIcon icon={faSpinner} spin className="text-[10px]" />
-                            <span>Pending</span>
-                          </span>
-                        )}
-
                         {offer.status === "Approved" && (
                           <span
                             className="badge rounded-pill px-2.5 py-1 font-semibold inline-flex items-center gap-1"
                             style={{
-                              backgroundColor: "rgba(16, 185, 129, 0.12)",
+                              backgroundColor: "rgba(16, 185, 129, 0.1)",
                               color: "#059669",
                               fontSize: "11px",
                             }}
                           >
                             <FontAwesomeIcon icon={faCheckCircle} className="text-[10px]" />
                             <span>Approved</span>
+                          </span>
+                        )}
+
+                        {offer.status === "Pending" && (
+                          <span
+                            className="badge rounded-pill px-2.5 py-1 font-semibold inline-flex items-center gap-1"
+                            style={{
+                              backgroundColor: "rgba(245, 158, 11, 0.1)",
+                              color: "#d97706",
+                              fontSize: "11px",
+                            }}
+                          >
+                            <FontAwesomeIcon icon={faSpinner} className="text-[10px]" />
+                            <span>Pending</span>
                           </span>
                         )}
 
@@ -710,40 +850,70 @@ const Offers = () => {
                       </td>
 
                       {/* Action */}
-                      {canApprove && (
-                        <td className="py-3 px-3 text-center">
-                          {offer.status === "Approved" ? (
-                            <button
-                              className="btn btn-sm btn-outline-danger px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1"
-                              onClick={() => handleApproval("Disapproved", offer._id)}
-                              title="Disapprove this offer"
-                            >
-                              <FontAwesomeIcon icon={faTimes} className="text-[10px]" />
-                              <span>Disapprove</span>
-                            </button>
-                          ) : (
-                            <button
-                              className="btn btn-sm text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1"
-                              style={{
-                                backgroundColor: "#059669",
-                                borderColor: "#059669",
-                              }}
-                              onClick={() => handleApproval("Approved", offer._id)}
-                              title="Approve this offer"
-                            >
-                              <FontAwesomeIcon icon={faCheck} className="text-[10px]" />
-                              <span>Approve</span>
-                            </button>
+                      <td className="py-3 px-3 text-center">
+                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                          {canApprove && (
+                            offer.status === "Approved" ? (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1 cursor-pointer"
+                                onClick={() => handleApproval("Disapproved", offer._id)}
+                                title="Disapprove this offer"
+                              >
+                                <FontAwesomeIcon icon={faTimes} className="text-[10px]" />
+                                <span>Disapprove</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1 cursor-pointer"
+                                style={{
+                                  backgroundColor: "#059669",
+                                  borderColor: "#059669",
+                                }}
+                                onClick={() => handleApproval("Approved", offer._id)}
+                                title="Approve this offer"
+                              >
+                                <FontAwesomeIcon icon={faCheck} className="text-[10px]" />
+                                <span>Approve</span>
+                              </button>
+                            )
                           )}
-                        </td>
-                      )}
+
+                          {offer.status === "Disapproved" && (
+                            <span
+                              className="badge rounded-pill px-2.5 py-1 font-semibold inline-flex items-center gap-1"
+                              style={{
+                                backgroundColor: "rgba(239, 68, 68, 0.1)",
+                                color: "#dc2626",
+                                fontSize: "11px",
+                              }}
+                            >
+                              <FontAwesomeIcon icon={faTimesCircle} className="text-[10px]" />
+                              <span>Disapproved</span>
+                            </span>
+                          )}
+
+                          {/* Delete Offer Button */}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1 text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 cursor-pointer"
+                            onClick={() => handleDeleteOffer([offer._id])}
+                            disabled={isDeleting}
+                            title="Delete this promotional offer"
+                          >
+                            <FontAwesomeIcon icon={faTrashAlt} className="text-[10px]" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })
               )}
             </tbody>
-          </table>
-        </div>
+            </table>
+          </div>
         </StickyTableWrapper>
 
         {/* ================================================================

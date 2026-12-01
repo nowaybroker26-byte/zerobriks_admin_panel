@@ -7,6 +7,7 @@ import cityBg from "../../assets/images/city_bg.jpeg";
 import brandLogo from "../../assets/images/brand_logo.png";
 import cardBrandLogo from "../../assets/images/card_brand_logo.png";
 import { MyContext } from "../../App";
+import ForgotPasswordModal from "./ForgotPasswordModal";
 import {
   DEFAULT_ROLES,
   saveRoleToSession,
@@ -17,12 +18,13 @@ import {
 } from "../../permissions/permissionConfig";
 
 const LoginForm = () => {
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   const navigate = useNavigate();
   const { setIsAuthenticated, setCurrentRole } = useContext(MyContext);
@@ -88,7 +90,7 @@ const LoginForm = () => {
     try {
       try {
         const response = await axios.post(
-          `${process.env.REACT_APP_API_BASE_URL || "http://localhost:8000"}/api/login/`,
+          EP.API_LOGIN,
           { username: "admin", password: "admin123" }
         );
         const tok = response.data?.token || "ae2e80a1bd84e38eae60eace5cebb01744e0c79e";
@@ -220,6 +222,13 @@ const LoginForm = () => {
                 /> 
                 Remember this session
               </label>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setIsForgotOpen(true)}
+              >
+                Forgot Password?
+              </button>
             </div>
             
             <button className="submit" disabled={isLoading}>
@@ -245,6 +254,16 @@ const LoginForm = () => {
       </main>
       
       <footer>© 2026 ZeroBriks · A brand of NowayBroker</footer>
+
+      {/* Forgot Password & Reset Modal */}
+      <ForgotPasswordModal
+        isOpen={isForgotOpen}
+        onClose={() => setIsForgotOpen(false)}
+        onResetSuccess={(newPass) => {
+          setPassword(newPass);
+          setUsername("admin");
+        }}
+      />
     </div>
   );
 };

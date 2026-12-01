@@ -44,8 +44,9 @@ import {
   UserCheck,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import EditCustomerModal from "./EditCustomerModal";
 
-const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
+const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange, onUserUpdated, availableCities = [] }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,14 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
   const [copiedKey, setCopiedKey] = useState(null);
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  const handleCustomerUpdatedInternal = (updated) => {
+    setTrackingData((prev) =>
+      prev ? { ...prev, user: { ...(prev.user || {}), ...updated } } : prev
+    );
+    if (onUserUpdated) onUserUpdated(updated);
+  };
 
   useEffect(() => {
     if (isOpen && user) {
@@ -212,13 +221,15 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
       setActiveTab("overview");
     } else if (isOwner && activeTab === "projects") {
       setActiveTab("overview");
+    } else if (activeTab === "enquiries") {
+      setActiveTab("leads");
     }
   }, [isBuyer, isOwner, activeTab]);
 
   // Dynamic KPI Counter Cards:
-  // - Buyer: Hide "Properties" and "Projects" (Buyer only sends leads / enquiries)
-  // - Owner: Hide "Projects" (Owners only post properties)
-  // - Builder: Show both Properties and Projects
+  // - Buyer: Hide "Properties" and "Projects"; show "Enquiries Sent" (buyer shared enquiries)
+  // - Owner / Builder: Show "Buyer Leads" (inquiries received on their listings)
+  // - "Buyyer leads matlab hi enquiry hai; recived enquiry duplicate hata diya hai"
   const visibleMetricCards = useMemo(() => {
     const cards = [];
 
@@ -256,33 +267,24 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
       iconStyle: "bg-amber-50 text-[#D49B35]",
     });
 
-    // Buyer Leads
+    // Single Unified Accurate Leads / Enquiry Card
+    const totalEnqCount = stats.total_leads || stats.total_enquiries || leads.length || 0;
     cards.push({
       tab: "leads",
-      label: "Buyer Leads",
-      count: stats.total_leads,
-      linkText: "View Leads",
+      label: isBuyer ? "Enquiries Sent" : "Buyer Leads",
+      count: totalEnqCount,
+      linkText: isBuyer ? "View Enquiries" : "View Leads",
       icon: Users,
       iconStyle: "bg-blue-50 text-blue-600",
     });
 
-    // Enquiries
-    cards.push({
-      tab: "enquiries",
-      label: "Enquiries",
-      count: stats.total_enquiries,
-      linkText: "View Enquiries",
-      icon: MessageSquare,
-      iconStyle: "bg-indigo-50 text-indigo-600",
-    });
-
     return cards;
-  }, [isBuyer, isBuilder, stats]);
+  }, [isBuyer, isBuilder, stats, leads]);
 
   // Dynamic Navigation Tabs Bar:
-  // - Buyer: Hide "Posted Properties" and "Posted Projects"
-  // - Owner: Hide "Posted Projects"
-  // - Builder: Show all
+  // - Buyer: Hide "Posted Properties" and "Posted Projects", show "Enquiries Sent"
+  // - Owner: Hide "Posted Projects", show "Buyer Leads"
+  // - Builder: Show all + "Buyer Leads"
   const visibleTabs = useMemo(() => {
     const tabs = [
       {
@@ -310,6 +312,8 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
       });
     }
 
+    const totalEnqCount = stats.total_leads || stats.total_enquiries || leads.length || 0;
+
     tabs.push(
       {
         id: "plans",
@@ -318,13 +322,10 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
       },
       {
         id: "leads",
-        label: `Buyer Leads (${stats.total_leads})`,
+        label: isBuyer
+          ? `Enquiries Sent (${totalEnqCount})`
+          : `Buyer Leads (${totalEnqCount})`,
         icon: Users,
-      },
-      {
-        id: "enquiries",
-        label: `Enquiries Received (${stats.total_enquiries})`,
-        icon: MessageSquare,
       },
       {
         id: "history",
@@ -478,8 +479,9 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
 
                   <button
                     type="button"
-                    className="w-5 h-5 rounded-full bg-rose-50 text-[#881337] hover:bg-rose-100 flex items-center justify-center transition-colors"
-                    title="Edit User"
+                    onClick={() => setIsEditModalOpen(true)}
+                    className="w-5 h-5 rounded-full bg-rose-50 text-[#881337] hover:bg-rose-100 flex items-center justify-center transition-colors cursor-pointer"
+                    title="Edit User Details"
                   >
                     <Edit2 size={10} />
                   </button>
@@ -852,7 +854,12 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
                         Contact & Identity Details
                       </h3>
                     </div>
-                    <button className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditModalOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-[11px] font-bold cursor-pointer transition-colors"
+                      title="Edit User Details"
+                    >
                       <Edit2 size={11} />
                       <span>Edit</span>
                     </button>
@@ -1542,73 +1549,121 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
         )}
 
         {/* =========================================================================
-            TAB CONTENT 5: BUYER LEADS
+            TAB CONTENT 5: BUYER LEADS / ENQUIRIES SENT (UNIFIED & ACCURATE)
         ========================================================================= */}
         {activeTab === "leads" && (
           <div className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5">
-            <h3 className="text-sm font-black text-gray-900 mb-4">
-              Buyer Leads ({leads.length})
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-sm font-black text-gray-900 m-0">
+                  {isBuyer
+                    ? `Enquiries Sent & Shared (${leads.length})`
+                    : `Buyer Leads & Enquiries (${leads.length})`}
+                </h3>
+                <p className="text-xs text-gray-500 m-0 mt-0.5">
+                  {isBuyer
+                    ? "Properties and projects this buyer contacted or submitted enquiries for."
+                    : "Interested buyers and tenants who enquired on this user's listed properties and projects."}
+                </p>
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 self-start sm:self-auto">
+                {isBuyer ? "Outbound Inquiries" : "Inbound Buyer Leads"}
+              </span>
+            </div>
+
             {leads.length === 0 ? (
               <div className="text-center py-12 text-gray-400 text-xs">
-                No buyer leads recorded yet.
+                <Users size={32} className="mx-auto mb-2 text-gray-300" />
+                <p className="font-semibold text-gray-600 mb-1">
+                  {isBuyer ? "No Enquiries Sent" : "No Buyer Leads Recorded"}
+                </p>
+                <p className="text-gray-400 m-0">
+                  {isBuyer
+                    ? "This buyer has not sent enquiries for any properties or projects yet."
+                    : "No one has submitted an enquiry on this user's listings yet."}
+                </p>
               </div>
             ) : (
               <div className="space-y-3">
-                {leads.map((ld) => (
+                {leads.map((ld, idx) => (
                   <div
-                    key={ld._id}
-                    className="p-3 border border-gray-100 rounded-xl bg-gray-50/50 flex items-center justify-between"
+                    key={ld._id || idx}
+                    className="p-4 border border-gray-100 rounded-xl bg-gray-50/60 hover:bg-white hover:border-blue-200 transition-all shadow-2xs"
                   >
-                    <div>
-                      <span className="text-xs font-bold text-gray-900 block">
-                        {ld.viewer_name}
-                      </span>
-                      <span className="text-[11px] text-gray-500 block">
-                        Property: {ld.target_name}
-                      </span>
-                      <span className="text-[10px] text-gray-400 block">
-                        {ld.source} • {ld.timestamp}
-                      </span>
-                    </div>
-                    <span className="text-xs font-bold text-[#881337]">
-                      {ld.contact}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-2.5 mb-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <span className="text-xs font-bold text-gray-900">
+                            {isBuyer
+                              ? (ld.target_name || "Property / Project")
+                              : (ld.name || "Interested Buyer")}
+                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                            {ld.type || (ld.category ? `${ld.category} Enquiry` : "Property Enquiry")}
+                          </span>
+                          {ld.category && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              {ld.category}
+                            </span>
+                          )}
+                        </div>
 
-        {/* =========================================================================
-            TAB CONTENT 6: ENQUIRIES RECEIVED
-        ========================================================================= */}
-        {activeTab === "enquiries" && (
-          <div className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5">
-            <h3 className="text-sm font-black text-gray-900 mb-4">
-              Enquiries Received ({enquiries.length})
-            </h3>
-            {enquiries.length === 0 ? (
-              <div className="text-center py-12 text-gray-400 text-xs">
-                No inquiries received yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {enquiries.map((eq) => (
-                  <div
-                    key={eq._id}
-                    className="p-3 border border-gray-100 rounded-xl bg-gray-50/50"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-gray-900">
-                        {eq.name} ({eq.contact_number})
-                      </span>
-                      <span className="text-[10px] text-gray-400">
-                        {eq.time_date}
-                      </span>
+                        <div className="text-xs text-gray-600 space-y-0.5">
+                          {isBuyer ? (
+                            <>
+                              {ld.address && (
+                                <p className="m-0 text-gray-500">
+                                  <span className="font-semibold text-gray-700">Location:</span> {ld.address}{ld.city ? `, ${ld.city}` : ""}
+                                </p>
+                              )}
+                              {ld.target_price > 0 && (
+                                <p className="m-0 text-gray-500">
+                                  <span className="font-semibold text-gray-700">Price:</span> ₹{Number(ld.target_price).toLocaleString("en-IN")}
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <p className="m-0 text-gray-700">
+                                <span className="font-semibold">Listing:</span> {ld.target_name || "Direct Listing"}
+                                {ld.city ? ` • ${ld.city}` : ""}
+                              </p>
+                              {ld.target_price > 0 && (
+                                <p className="m-0 text-gray-500">
+                                  <span className="font-semibold text-gray-700">Price:</span> ₹{Number(ld.target_price).toLocaleString("en-IN")}
+                                </p>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col md:items-end gap-1 flex-shrink-0">
+                        {ld.contact_number && (
+                          <a
+                            href={`tel:${ld.contact_number}`}
+                            className="text-xs font-bold text-[#7A0E2E] bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100 hover:bg-rose-100 transition-colors inline-flex items-center gap-1.5"
+                          >
+                            <Phone size={12} />
+                            <span>{ld.contact_number}</span>
+                          </a>
+                        )}
+                        <span className="text-[11px] text-gray-400">
+                          {ld.time_date || "Recent"}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-600 m-0">{eq.message}</p>
+
+                    {ld.message && (
+                      <div className="mt-2.5 pt-2 border-t border-gray-200/60 text-xs text-gray-600 bg-white/70 p-2.5 rounded-lg border border-dashed border-gray-200">
+                        <span className="font-semibold text-gray-700 block mb-0.5 text-[11px] uppercase tracking-wider">
+                          Message:
+                        </span>
+                        <p className="m-0 italic leading-relaxed text-gray-700">
+                          "{ld.message}"
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1690,6 +1745,14 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange }) => {
             </p>
           </div>
         )}
+        {/* Edit Customer Modal */}
+        <EditCustomerModal
+          isOpen={isEditModalOpen}
+          onClose={() => setIsEditModalOpen(false)}
+          customer={u || user}
+          onCustomerUpdated={handleCustomerUpdatedInternal}
+          availableCities={availableCities}
+        />
       </div>
     </div>
   );

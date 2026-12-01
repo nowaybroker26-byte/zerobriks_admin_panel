@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { EP } from '../../Api/endpoints';
 import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
+import ForgotPasswordModal from "./ForgotPasswordModal";
 import {
   User,
   Mail,
@@ -33,6 +34,7 @@ const Profile = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const token = sessionStorage.getItem("token");
   const userType = sessionStorage.getItem("user_type") || "Super Admin";
@@ -281,13 +283,24 @@ const Profile = () => {
                 <div className="w-full border-t border-gray-100 my-5"></div>
 
                 {/* Quick Security Link */}
-                <Link
-                  to="/change-password"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-all"
-                >
-                  <KeyRound className="w-4 h-4 text-[#7A0E2E]" />
-                  Update Password
-                </Link>
+                <div className="w-full space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPasswordModalOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white rounded-xl shadow-sm hover:shadow transition-all"
+                    style={{ backgroundColor: "#7A0E2E" }}
+                  >
+                    <KeyRound className="w-4 h-4 text-white" />
+                    Update Password via OTP
+                  </button>
+
+                  <Link
+                    to="/admin/change-password"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-all"
+                  >
+                    Change Password Page →
+                  </Link>
+                </div>
               </div>
             </div>
 
@@ -420,6 +433,15 @@ const Profile = () => {
           </div>
         )}
       </div>
+
+      {/* OTP Password Update Modal */}
+      <ForgotPasswordModal
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        onResetSuccess={() => {
+          setSuccess("Password updated successfully via OTP verification!");
+        }}
+      />
     </div>
   );
 };
