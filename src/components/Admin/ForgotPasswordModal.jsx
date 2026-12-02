@@ -12,7 +12,7 @@ import {
 import Swal from "sweetalert2";
 import { EP } from "../../Api/endpoints";
 
-const DEFAULT_ADMIN_PHONE = process.env.REACT_APP_ADMIN_PHONE || "9890911818";
+const DEFAULT_ADMIN_PHONE = process.env.REACT_APP_ADMIN_PHONE || "8600199570";
 
 const ForgotPasswordModal = ({ isOpen, onClose, onResetSuccess }) => {
   const [step, setStep] = useState(1); // 1: Send OTP, 2: Verify OTP, 3: Reset Password

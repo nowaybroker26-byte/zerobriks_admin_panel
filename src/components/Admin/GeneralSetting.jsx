@@ -70,7 +70,7 @@ const GeneralSetting = () => {
   const autocompleteRef = useRef(null);
 
   const { isLoaded } = useLoadScript({
-    googleMapsApiKey: "AIzaSyCY4i1-nQFNVTSYetMw7aofzBRwGvCH_Ms",
+    googleMapsApiKey: process.env.REACT_APP_GOOGLE_MAPS_KEY,
     libraries,
   });
 

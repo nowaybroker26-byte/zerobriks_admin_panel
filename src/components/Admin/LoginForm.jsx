@@ -84,41 +84,6 @@ const LoginForm = () => {
     }
   };
 
-  const handleInstantAccess = async () => {
-    setIsLoading(true);
-    setMessage("");
-    try {
-      try {
-        const response = await axios.post(
-          EP.API_LOGIN,
-          { username: "admin", password: "admin123" }
-        );
-        const tok = response.data?.token || "ae2e80a1bd84e38eae60eace5cebb01744e0c79e";
-        sessionStorage.setItem("token", tok);
-        localStorage.setItem("token", tok);
-        if (response.data?.allowed_cities) {
-          saveAllowedCitiesToSession(response.data.allowed_cities);
-        }
-      } catch (_) {
-        const fallbackTok = "ae2e80a1bd84e38eae60eace5cebb01744e0c79e";
-        sessionStorage.setItem("token", fallbackTok);
-        localStorage.setItem("token", fallbackTok);
-      }
-
-      const superAdminRole = DEFAULT_ROLES.find((r) => r.isSuperAdmin);
-      saveRoleToSession(superAdminRole);
-      setCurrentRole(superAdminRole);
-      setIsAuthenticated(true);
-      setTimeout(() => {
-        navigate("/admin");
-      }, 50);
-    } catch (err) {
-      setMessage("Instant access failed: " + (err.message || "Unknown error"));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!username.trim() || !password.trim()) {
@@ -174,10 +139,7 @@ const LoginForm = () => {
           <img 
             className="brand" 
             src={cardBrandLogo} 
-            alt="ZeroBriks" 
-            onDoubleClick={handleInstantAccess}
-            style={{ cursor: "pointer" }}
-            title="Double click for instant Super Admin login"
+            alt="ZeroBriks"
           />
           <h2>Admin Portal Login</h2>
           <p className="sub">Sign in to manage analytics, listings and operations.</p>
@@ -242,12 +204,7 @@ const LoginForm = () => {
             )}
           </form>
           
-          <div 
-            className="foot" 
-            onClick={handleInstantAccess}
-            style={{ cursor: "pointer" }}
-            title="Instant Super Admin Login"
-          >
+          <div className="foot">
             Authorized personnel only · Secure access
           </div>
         </section>
@@ -261,7 +218,7 @@ const LoginForm = () => {
         onClose={() => setIsForgotOpen(false)}
         onResetSuccess={(newPass) => {
           setPassword(newPass);
-          setUsername("admin");
+          setUsername("superadmin");
         }}
       />
     </div>

@@ -31,6 +31,7 @@ import { MyContext } from "../../App";
 const Offers = () => {
   const { can } = useContext(MyContext) || {};
   const canApprove = typeof can === "function" ? can("offers", "approve") : true;
+  const canDelete = typeof can === "function" ? can("offers", "delete") : true;
 
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -591,6 +592,7 @@ const Offers = () => {
               >
                 Deselect All
               </button>
+              {canDelete && (
               <button
                 type="button"
                 onClick={() => handleDeleteOffer(selectedOfferIds)}
@@ -600,6 +602,7 @@ const Offers = () => {
                 <FontAwesomeIcon icon={faTrashAlt} className="text-xs" />
                 <span>Delete Selected ({selectedOfferIds.length})</span>
               </button>
+              )}
             </div>
           </div>
         )}
@@ -895,6 +898,7 @@ const Offers = () => {
                           )}
 
                           {/* Delete Offer Button */}
+                          {canDelete && (
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1 text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 cursor-pointer"
@@ -905,6 +909,7 @@ const Offers = () => {
                             <FontAwesomeIcon icon={faTrashAlt} className="text-[10px]" />
                             <span>Delete</span>
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>

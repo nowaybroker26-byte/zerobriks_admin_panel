@@ -16,7 +16,7 @@ import {
   Lock,
 } from "lucide-react";
 
-const DEFAULT_ADMIN_PHONE = process.env.REACT_APP_ADMIN_PHONE || "9890911818";
+const DEFAULT_ADMIN_PHONE = process.env.REACT_APP_ADMIN_PHONE || "8600199570";
 
 const ChangePasswordForm = () => {
   const [phone] = useState(DEFAULT_ADMIN_PHONE);
@@ -113,7 +113,7 @@ const ChangePasswordForm = () => {
 
   const currentOtp = otpDigits.join("");
 
-  // Step 1: Send OTP to 9890911818
+  // Step 1: Send OTP to 8600199570
   const handleSendOtp = async () => {
     setError("");
     setSuccess("");
