@@ -401,6 +401,7 @@ const PropertyDetail = () => {
     ["Operating Since", propertyDetails?.operating_since ? `${propertyDetails.operating_since} Years` : null],
     ["Immediate Available", propertyDetails?.isImmediateAvailable],
     ["Ownership", propertyDetails?.ownership],
+    ["Preferred Tenant", propertyDetails?.preferred_tenant],
     ["Listed Date", formatDate(propertyDetails?.property_added_date || propertyDetails?.created_at)],
   ].filter(([_, v]) => v !== null && v !== undefined && v !== "" && v !== "NA" && v !== "N/A");
 

@@ -199,6 +199,25 @@ Make it engaging, attractive, and human-like.
 `;
   };
 
+// additional_rooms can be saved as a list, a "A,B" string, a JSON string, or null (older listings).
+// Always read it as an array so the room selector never throws.
+const toRoomList = (value) => {
+  if (Array.isArray(value)) return value.filter(Boolean);
+  if (!value || typeof value !== "string") return [];
+  const text = value.trim();
+  if (text.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+    } catch {
+      // not JSON: fall through to comma-separated
+    }
+  }
+  return text.split(",").map((item) => item.trim()).filter(Boolean);
+};
+
+// Generate with AI (temporarily disabled)
+/*
 const generateDescription = async () => {
   try {
     setIsGeneratingDescription(true);
@@ -235,6 +254,7 @@ const generateDescription = async () => {
     setIsGeneratingDescription(false);
   }
 };
+*/
 
 useEffect(() => {
   fetchPropertyDetails();
@@ -273,6 +293,9 @@ useEffect(() => {
         rent: initialRent,
         custom_deposit_amount: String(data.custom_deposit_amount || ""),
         units: String(data.units || ""),
+        // Older listings have no preferred tenant (null): load as empty so the select stays valid
+        preferred_tenant: data.preferred_tenant || "",
+        additional_rooms: toRoomList(data.additional_rooms),
         area: String(data.area || ""),
         carpet_area: String(data.carpet_area || ""),
       }));
@@ -396,6 +419,16 @@ useEffect(() => {
     { value: "Servant Room", label: "Servant Room" },
     { value: "Study Room", label: "Study Room" },
     { value: "Extra Room", label: "Extra Room" },
+  ];
+
+  // Preferred Tenant options (same values as the customer Post Property form and the backend)
+  const PREFERRED_TENANT_OPTIONS = [
+    "Family Only",
+    "Bachelor (Male)",
+    "Bachelor (Female)",
+    "Working Professionals",
+    "Anyone / No Preference",
+    "Company Lease / Corporate Guest House",
   ];
 
   const roomOptions = [
@@ -2234,6 +2267,27 @@ useEffect(() => {
                   Step 3 of {steps.length}
                 </span>
               </div>
+
+              {/* Preferred Tenant: shown for every listing. Not forced here, so older listings can still be saved. */}
+              <div className="mb-6">
+                <label className="block mb-1 font-medium text-gray-700">Preferred Tenant</label>
+                <select
+                  name="preferred_tenant"
+                  className="w-full p-3 mt-1 border rounded-lg outline-none focus:ring-2 focus:ring-rose-500"
+                  value={formData.preferred_tenant ?? ""}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, preferred_tenant: e.target.value }))
+                  }
+                >
+                  <option value="">Not set</option>
+                  {PREFERRED_TENANT_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {!(
                 (
                   propertyCategory === "Rent" &&
@@ -4095,7 +4149,7 @@ useEffect(() => {
                         name="additional_rooms"
                         options={options}
                         value={options.filter((opt) =>
-                          formData.additional_rooms.includes(opt.value),
+                          toRoomList(formData.additional_rooms).includes(opt.value),
                         )}
                         onChange={(selectedOptions) =>
                           handleInputChange({
@@ -8701,68 +8755,7 @@ useEffect(() => {
                     </div>
                   )} */}
 
-                  {!(
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Plot") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Farmhouse") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Apartment") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Plot") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Land") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Industry") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Land") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Industry") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Apartment") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Independent House/Villa") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Independent House/Villa") ||
-                    // (propertyCategory === "Buy" &&
-                    //   buildingType === "Residential" &&
-                    //   propertyType === "Independent/Builder Floor") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Independent/Builder Floor") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "1RK/Studio Apartment") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "1RK/Studio Apartment") ||
-                    (propertyCategory === "Buy" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Service Apartment") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Retail") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Storage") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Commercial" &&
-                      propertyType === "Hospitality") ||
-                    (propertyCategory === "Rent" &&
-                      buildingType === "Residential" &&
-                      propertyType === "Service Apartment")
-                  ) && (
+                  {(propertyType !== "Plot" && propertyType !== "Land") && (
                     <div>
                       <label className="font-medium text-gray-700">
                         Parking Availability
@@ -8977,6 +8970,7 @@ useEffect(() => {
                         About Property
                       </label>
 
+                      {/* Generate with AI (temporarily disabled)
                       <button
                         type="button"
                         onClick={generateDescription}
@@ -8987,6 +8981,7 @@ useEffect(() => {
                           ? "Generating..."
                           : "Generate with AI"}
                       </button>
+                      */}
                     </div>
 
                     <textarea
