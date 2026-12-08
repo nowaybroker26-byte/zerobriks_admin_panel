@@ -20,11 +20,71 @@ import Select, { components } from "react-select";
 import { Country, State } from "country-state-city";
 import { MdErrorOutline } from "react-icons/md";
 
+const ZB_FORM_CSS = `
+.zb-form { font-size: 13px; }
+/* field labels only: flex labels (checkbox rows) keep their own layout */
+.zb-form label:not([class*="flex"]) { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; }
+.zb-form label[class*="flex"] { align-items: center; }
+.zb-form label[class*="flex"] > input[type="checkbox"] { margin: 0; flex-shrink: 0; }
+.zb-form .grid { align-items: start; }
+.zb-form .mt-6 { margin-top: 12px !important; }
+.zb-form .mb-6 { margin-bottom: 12px !important; }
+.zb-form .gap-6 { gap: 12px !important; }
+.zb-form .p-6 { padding: 16px !important; }
+.zb-form :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  font-size: 13px !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  outline: none;
+  transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+/* optional fields: light green */
+.zb-form :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea):not(:required) {
+  border: 1px solid #86efac !important;
+  background: #f0fdf4;
+}
+.zb-form textarea { padding: 8px 10px !important; }
+.zb-form input:focus, .zb-form select:focus, .zb-form textarea:focus {
+  border-color: #7a0e2e !important; box-shadow: 0 0 0 2px rgba(122, 14, 46, 0.12);
+}
+/* mandatory fields: red border (always) */
+.zb-form :is(input, select, textarea):required {
+  border: 1.5px solid #ef4444 !important;
+  background: #fffafa;
+}
+.zb-show-errors input:required:invalid,
+.zb-show-errors select:required:invalid,
+.zb-show-errors textarea:required:invalid {
+  border: 2px solid #dc2626 !important;
+  background: #fff5f5;
+}
+.zb-show-errors div:has(> input:required:invalid, > select:required:invalid, > textarea:required:invalid):not(:has(> p))::after {
+  content: "This field is required";
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #dc2626;
+  font-weight: 600;
+}
+`;
+
 const UpdateProperty = () => {
   const { isSidebarOpen } = useContext(MyContext) || { isSidebarOpen: true };
   const [mapCenter, setMapCenter] = useState({ lat: 18.5204, lng: 73.8567 });
   const [allCountries, setAllCountries] = useState([]);
   const [allStates, setAllStates] = useState([]);
+  // Marks every field whose label has a red "*" as required, so the CSS can style it.
+  const formRef = useRef(null);
+  useEffect(() => {
+    const root = formRef.current;
+    if (!root) return;
+    root.querySelectorAll("label").forEach((label) => {
+      if (!label.querySelector(".text-red-500")) return;
+      const parent = label.parentElement;
+      const field = parent && parent.querySelector("input, select, textarea");
+      if (field && !field.required) field.required = true;
+    });
+  });
   const [address, setAddress] = useState("");
   const [addressArea, setAddressArea] = useState("");
   const [city, setCity] = useState("");
@@ -1288,11 +1348,9 @@ useEffect(() => {
       if (!address?.trim()) {
         errors.address = "Address is required";
       }
-      if (!country?.trim()) {
-        errors.country = "country is required";
-      }
-      if (!state?.trim()) {
-        errors.state = "state is required";
+      // Country and state come from the picked suggestion. A typed address without a pick leaves them empty.
+      if (address?.trim() && (!country?.trim() || !state?.trim())) {
+        errors.address = "Pick the address from the suggestion list so country and state are filled";
       }
       if (!zipCode?.trim()) {
         errors.zipCode = "zip code is required";
@@ -1720,7 +1778,13 @@ useEffect(() => {
         </div>
 
         {/* Step Card Container */}
-        <div className="bg-white border border-gray-200/90 rounded-2xl shadow-sm p-6 sm:p-8">
+        <div
+          ref={formRef}
+          className={`bg-white border border-gray-200/90 rounded-2xl shadow-sm p-6 sm:p-8 zb-form transition-all duration-300 ${
+            Object.keys(formErrors).length > 0 ? "zb-show-errors" : ""
+          }`}
+        >
+          <style>{ZB_FORM_CSS}</style>
           {/* Render Step Content */}
           {activeStep === 0 && (
             <div className="max-w-4xl mx-auto">
@@ -2132,7 +2196,7 @@ useEffect(() => {
                             value={address}
                             onChange={(e) => {
                               const value = e.target.value;
-                              const isValid = /^[a-zA-Z0-9\s]*$/.test(value);
+                              const isValid = /^[a-zA-Z0-9\s,.\-\/#()&']*$/.test(value);
                               if (isValid) {
                                 setAddress(value);
                               }
@@ -2145,6 +2209,10 @@ useEffect(() => {
                           />
                         </Autocomplete>
 
+                        <p className="mt-1 text-xs text-gray-500">
+                          Pick the address from the suggestion list. Country, state, city and zip fill in automatically.
+                        </p>
+
                         {formErrors.address && (
                           <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
                             <MdErrorOutline className="text-lg" />
@@ -2152,73 +2220,6 @@ useEffect(() => {
                           </p>
                         )}
                       </LoadScript>
-                    </div>
-
-                    {/* Country Dropdown */}
-                    <div>
-                      <label className="font-medium text-gray-700">
-                        Country{" "}
-                        <span className="text-xl font-bold text-red-500">
-                          *
-                        </span>
-                      </label>
-                      <select
-                        value={country}
-                        onChange={(e) => {
-                          setCountry(e.target.value);
-                          setState("");
-                        }}
-                        className={`w-full border rounded-md p-3 text-gray-700 focus:ring-2 focus:ring-rose-500 outline-none ${
-                          formErrors.country
-                            ? "border-red-600"
-                            : "border-gray-300"
-                        }`}
-                      >
-                        <option value="">Select Country</option>
-                        {allCountries.map((c) => (
-                          <option key={c.isoCode} value={c.isoCode}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      {formErrors.country && (
-                        <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
-                          <MdErrorOutline className="text-lg" />
-                          {formErrors.country}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* State Dropdown */}
-                    <div>
-                      <label className="font-medium text-gray-700">
-                        State{" "}
-                        <span className="text-xl font-bold text-red-500">
-                          *
-                        </span>
-                      </label>
-                      <select
-                        value={state}
-                        onChange={(e) => setState(e.target.value)}
-                        className={`w-full border rounded-md p-3 text-gray-700 focus:ring-2 focus:ring-rose-500 outline-none ${
-                          formErrors.state
-                            ? "border-red-600"
-                            : "border-gray-300"
-                        }`}
-                      >
-                        <option value="">Select State</option>
-                        {allStates.map((s) => (
-                          <option key={s.isoCode} value={s.name}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      {formErrors.state && (
-                        <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
-                          <MdErrorOutline className="text-lg" />
-                          {formErrors.state}
-                        </p>
-                      )}
                     </div>
 
                     <div>

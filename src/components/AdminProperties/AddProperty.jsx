@@ -21,6 +21,57 @@ import { MdErrorOutline } from "react-icons/md";
 import Select, { components } from "react-select";
 import { Country, State } from "country-state-city";
 
+// Shared look for the Add Property form: compact spacing, aligned labels,
+// light-yellow borders for optional fields, and red borders for mandatory fields.
+// Mandatory fields turn thick red with a warning when left empty after "Continue".
+const ZB_FORM_CSS = `
+.zb-form { font-size: 13px; }
+/* field labels only: flex labels (checkbox rows) keep their own layout */
+.zb-form label:not([class*="flex"]) { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; }
+.zb-form label[class*="flex"] { align-items: center; }
+.zb-form label[class*="flex"] > input[type="checkbox"] { margin: 0; flex-shrink: 0; }
+.zb-form .grid { align-items: start; }
+.zb-form .mt-6 { margin-top: 12px !important; }
+.zb-form .mb-6 { margin-bottom: 12px !important; }
+.zb-form .gap-6 { gap: 12px !important; }
+.zb-form .p-6 { padding: 16px !important; }
+.zb-form :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  font-size: 13px !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  outline: none;
+  transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+/* optional fields: light green */
+.zb-form :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea):not(:required) {
+  border: 1px solid #86efac !important;
+  background: #f0fdf4;
+}
+.zb-form textarea { padding: 8px 10px !important; }
+.zb-form input:focus, .zb-form select:focus, .zb-form textarea:focus {
+  border-color: #7a0e2e !important; box-shadow: 0 0 0 2px rgba(122, 14, 46, 0.12);
+}
+/* mandatory fields: red border (always) */
+.zb-form :is(input, select, textarea):required {
+  border: 1.5px solid #ef4444 !important;
+  background: #fffafa;
+}
+.zb-show-errors input:required:invalid,
+.zb-show-errors select:required:invalid,
+.zb-show-errors textarea:required:invalid {
+  border: 2px solid #dc2626 !important;
+  background: #fff5f5;
+}
+.zb-show-errors div:has(> input:required:invalid, > select:required:invalid, > textarea:required:invalid):not(:has(> p))::after {
+  content: "This field is required";
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #dc2626;
+  font-weight: 600;
+}
+`;
+
 const AddProperty = ({ isSidebarOpen }) => {
   const [mapCenter, setMapCenter] = useState({ lat: 18.5204, lng: 73.8567 });
   const [allCountries, setAllCountries] = useState([]);
@@ -135,7 +186,7 @@ const AddProperty = ({ isSidebarOpen }) => {
   const [openSidesOfLand, setOpenSidesOfLand] = useState("");
   const [typeOfConstruction, setTypeOfConstruction] = useState("");
   const [builtUpArea, setBuiltUpArea] = useState("");
-  const [builtUpAreaUnit, setBuiltUpAreaUnit] = useState("");
+  const [builtUpAreaUnit, setBuiltUpAreaUnit] = useState("sq.ft");
   const [retailLocation, setRetailLocation] = useState("");
   const [storageType, setStorageType] = useState("");
   const [industryType, setIndustryType] = useState("");
@@ -160,7 +211,21 @@ const AddProperty = ({ isSidebarOpen }) => {
   const [attachedBalcony, setAttachedBalcony] = useState(false);
   const [attachedBathroom, setAttachedBathroom] = useState(false);
   const [carpetArea, setCarpetArea] = useState("");
-  const [carpetAreaUnit, setCarpetAreaUnit] = useState("");
+  const [carpetAreaUnit, setCarpetAreaUnit] = useState("sq.ft");
+  // Marks every field whose label has a red "*" as required, so the CSS can style it.
+  const formRef = useRef(null);
+  useEffect(() => {
+    const root = formRef.current;
+    if (!root) return;
+    root.querySelectorAll("label").forEach((label) => {
+      if (!label.querySelector(".text-red-500")) return;
+      const parent = label.parentElement;
+      const field = parent && parent.querySelector("input, select, textarea");
+      if (field && !field.required) field.required = true;
+    });
+  });
+
+  /* AI description: removed from the form (kept here for reference)
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
 
   const buildPrompt = () => {
@@ -232,6 +297,7 @@ const generateDescription = async () => {
     setIsGeneratingDescription(false);
   }
 };
+*/
 
 
   useEffect(() => {
@@ -596,6 +662,7 @@ const generateDescription = async () => {
 
     let extractedCountry = "";
     let extractedState = "";
+    let extractedStateCode = "";
     let extractedCity = "";
     let extractedZip = "";
     let extractedArea = "";
@@ -609,6 +676,7 @@ const generateDescription = async () => {
 
       if (types.includes("administrative_area_level_1")) {
         extractedState = component.long_name; // Like "Maharashtra"
+        extractedStateCode = component.short_name; // Like "MH" (matches State isoCode)
       }
 
       if (types.includes("locality")) {
@@ -649,9 +717,12 @@ const generateDescription = async () => {
       const states = State.getStatesOfCountry(matchedCountry.isoCode);
       setAllStates(states);
 
-      const matchedState = states.find(
-        (s) => s.name.toLowerCase() === extractedState.toLowerCase(),
-      );
+      // Match by ISO code first (language-independent), then by English name.
+      const matchedState =
+        states.find((s) => s.isoCode === extractedStateCode) ||
+        states.find(
+          (s) => s.name.toLowerCase() === extractedState.toLowerCase(),
+        );
       if (matchedState) {
         setState(matchedState.name);
       } else {
@@ -1220,11 +1291,9 @@ const generateDescription = async () => {
       if (!address?.trim()) {
         errors.address = "Address is required";
       }
-      if (!country?.trim()) {
-        errors.country = "country is required";
-      }
-      if (!state?.trim()) {
-        errors.state = "state is required";
+      // Country and state come from the picked suggestion. A typed address without a pick leaves them empty.
+      if (address?.trim() && (!country?.trim() || !state?.trim())) {
+        errors.address = "Pick the address from the suggestion list so country and state are filled";
       }
       if (!zipCode?.trim()) {
         errors.zipCode = "zip code is required";
@@ -1591,6 +1660,37 @@ const generateDescription = async () => {
           </div>
         </div>
 
+        {/* Field legend: red dot = mandatory, green dot = optional */}
+        <div className="d-flex flex-wrap align-items-center gap-4 px-3 py-2 mb-3 rounded-3 border bg-light small">
+          <span className="d-inline-flex align-items-center gap-2 fw-semibold text-dark">
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: "50%",
+                background: "#dc2626",
+                display: "inline-block",
+              }}
+            />
+            Mandatory
+          </span>
+          <span className="d-inline-flex align-items-center gap-2 fw-semibold text-dark">
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: "50%",
+                background: "#16a34a",
+                display: "inline-block",
+              }}
+            />
+            Optional
+          </span>
+          <span className="text-muted ms-auto">
+            Fill every mandatory field before you continue.
+          </span>
+        </div>
+
         {/* Stepper Navigation */}
         <div className="d-flex flex-wrap justify-content-center gap-2 p-3 mb-4 rounded-3 bg-light border">
           {steps.map((step, index) => {
@@ -1641,7 +1741,13 @@ const generateDescription = async () => {
         </div>
 
         {/* Form Container */}
-        <div className="w-full">
+        <div
+          ref={formRef}
+          className={`w-full zb-form ${
+            Object.keys(formErrors).length > 0 ? "zb-show-errors" : ""
+          }`}
+        >
+          <style>{ZB_FORM_CSS}</style>
           {/* Render Step Content */}
           {activeStep === 0 && (
             <div className="max-w-3xl p-3 mx-auto mb-20 border border-gray-300 rounded-xl">
@@ -2032,7 +2138,7 @@ const generateDescription = async () => {
           {activeStep === 1 && (
             <>
               <div className="max-w-5xl mx-auto mb-32 bg-white rounded-xl">
-                <h2 className="text-2xl text-gray-900">Project Address</h2>
+                <h2 className="text-2xl text-gray-900">Property Address</h2>
                 <p className="mt-1 text-gray-500">
                   Place the listing pin on the map
                 </p>
@@ -2063,6 +2169,7 @@ const generateDescription = async () => {
                       <LoadScript
                         googleMapsApiKey={GOOGLE_MAPS_API_KEY}
                         libraries={["places"]}
+                        language="en"
                       >
                         <Autocomplete
                           onLoad={(ac) => (autoCompleteRef.current = ac)}
@@ -2073,7 +2180,7 @@ const generateDescription = async () => {
                             value={address}
                             onChange={(e) => {
                               const value = e.target.value;
-                              const isValid = /^[a-zA-Z0-9\s]*$/.test(value);
+                              const isValid = /^[a-zA-Z0-9\s,.\-\/#()&']*$/.test(value);
                               if (isValid) {
                                 setAddress(value);
                               }
@@ -2086,6 +2193,10 @@ const generateDescription = async () => {
                           />
                         </Autocomplete>
 
+                        <p className="mt-1 text-xs text-gray-500">
+                          Pick the address from the suggestion list. Country, state, city and zip fill in automatically.
+                        </p>
+
                         {formErrors.address && (
                           <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
                             <MdErrorOutline className="text-lg" />
@@ -2093,73 +2204,6 @@ const generateDescription = async () => {
                           </p>
                         )}
                       </LoadScript>
-                    </div>
-
-                    {/* Country Dropdown */}
-                    <div>
-                      <label className="font-medium text-gray-700">
-                        Country{" "}
-                        <span className="text-xl font-bold text-red-500">
-                          *
-                        </span>
-                      </label>
-                      <select
-                        value={country}
-                        onChange={(e) => {
-                          setCountry(e.target.value);
-                          setState("");
-                        }}
-                        className={`w-full border rounded-md p-3 text-gray-700 focus:ring-2 focus:ring-rose-500 outline-none ${
-                          formErrors.country
-                            ? "border-red-600"
-                            : "border-gray-300"
-                        }`}
-                      >
-                        <option value="">Select Country</option>
-                        {allCountries.map((c) => (
-                          <option key={c.isoCode} value={c.isoCode}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      {formErrors.country && (
-                        <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
-                          <MdErrorOutline className="text-lg" />
-                          {formErrors.country}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* State Dropdown */}
-                    <div>
-                      <label className="font-medium text-gray-700">
-                        State{" "}
-                        <span className="text-xl font-bold text-red-500">
-                          *
-                        </span>
-                      </label>
-                      <select
-                        value={state}
-                        onChange={(e) => setState(e.target.value)}
-                        className={`w-full border rounded-md p-3 text-gray-700 focus:ring-2 focus:ring-rose-500 outline-none ${
-                          formErrors.state
-                            ? "border-red-600"
-                            : "border-gray-300"
-                        }`}
-                      >
-                        <option value="">Select State</option>
-                        {allStates.map((s) => (
-                          <option key={s.isoCode} value={s.name}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      {formErrors.state && (
-                        <p className="flex items-center gap-1 mt-1 text-sm text-red-500">
-                          <MdErrorOutline className="text-lg" />
-                          {formErrors.state}
-                        </p>
-                      )}
                     </div>
 
                     <div>
@@ -2971,6 +3015,9 @@ const generateDescription = async () => {
                       }}
                       className="w-full mt-1 p-3 border rounded-lg"
                     />
+                    {formErrors.builtUpArea && (
+                      <p className="mt-1 text-sm text-red-500">{formErrors.builtUpArea}</p>
+                    )}
                   </div>
 
                   <div>
@@ -3000,6 +3047,9 @@ const generateDescription = async () => {
                       <option value="chataks">chataks</option>
                       <option value="perch">perch</option>
                     </select>
+                    {formErrors.builtUpAreaUnit && (
+                      <p className="mt-1 text-sm text-red-500">{formErrors.builtUpAreaUnit}</p>
+                    )}
                   </div>
 
                   {/* Carpet Area */}
@@ -3018,6 +3068,9 @@ const generateDescription = async () => {
                       }}
                       className="w-full mt-1 p-3 border rounded-lg"
                     />
+                    {formErrors.carpetArea && (
+                      <p className="mt-1 text-sm text-red-500">{formErrors.carpetArea}</p>
+                    )}
                   </div>
 
                   <div>
@@ -3047,6 +3100,9 @@ const generateDescription = async () => {
                       <option value="chataks">chataks</option>
                       <option value="perch">perch</option>
                     </select>
+                    {formErrors.carpetAreaUnit && (
+                      <p className="mt-1 text-sm text-red-500">{formErrors.carpetAreaUnit}</p>
+                    )}
                   </div>
                 </div>
                 {/* <div>
@@ -9004,22 +9060,8 @@ fice Space") ||
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[2.9fr_1fr]">
                   {/* About Property */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="font-medium text-gray-700">
-                        About Property
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={generateDescription}
-                        disabled={isGeneratingDescription}
-                        className="px-4 py-2 text-sm text-white transition rounded-lg bg-rose-500 hover:bg-rose-600 disabled:opacity-50"
-                      >
-                        {isGeneratingDescription
-                          ? "Generating..."
-                          : "Generate with AI"}
-                      </button>
-                    </div>
+                    {/* "Generate with AI" button removed */}
+                    <label className="font-medium text-gray-700">About Property</label>
 
                     <textarea
                       name="property_description"
