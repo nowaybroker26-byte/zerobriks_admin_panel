@@ -204,7 +204,8 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange, onUserUpdate
     const lower = raw.toLowerCase();
     if (lower.includes("builder") || lower.includes("developer")) return "Builder / Developer";
     if (lower.includes("owner")) return "Property Owner";
-    if (lower.includes("buyer") || lower.includes("tenant")) return "Buyer / Tenant";
+    if (lower.includes("tenant")) return "Tenant";
+    if (lower.includes("buyer")) return "Buyer";
     if (lower.includes("pg")) return "PG Seeker";
     if (lower.includes("nri")) return "NRI Client";
     return raw || "Property Owner";
@@ -453,9 +454,10 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange, onUserUpdate
                       displayUserType.toLowerCase().includes("builder") ||
                       displayUserType.toLowerCase().includes("developer")
                         ? "bg-purple-50 text-purple-800 border-purple-200"
-                        : displayUserType.toLowerCase().includes("buyer") ||
-                          displayUserType.toLowerCase().includes("tenant")
-                        ? "bg-blue-50 text-blue-800 border-blue-200"
+                        : displayUserType.toLowerCase().includes("tenant")
+                        ? "bg-teal-50 text-teal-800 border-teal-200"
+                        : displayUserType.toLowerCase().includes("buyer")
+                        ? "bg-sky-50 text-sky-800 border-sky-200"
                         : "bg-amber-50 text-amber-900 border-amber-300"
                     }`}
                     title={`User Type: ${displayUserType}`}
@@ -943,9 +945,10 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange, onUserUpdate
                             displayUserType.toLowerCase().includes("builder") ||
                             displayUserType.toLowerCase().includes("developer")
                               ? "bg-purple-50 text-purple-800 border-purple-200"
-                              : displayUserType.toLowerCase().includes("buyer") ||
-                                displayUserType.toLowerCase().includes("tenant")
-                              ? "bg-blue-50 text-blue-800 border-blue-200"
+                              : displayUserType.toLowerCase().includes("tenant")
+                              ? "bg-teal-50 text-teal-800 border-teal-200"
+                              : displayUserType.toLowerCase().includes("buyer")
+                              ? "bg-sky-50 text-sky-800 border-sky-200"
                               : "bg-amber-50 text-amber-900 border-amber-300"
                           }`}
                         >
@@ -963,7 +966,7 @@ const UserTrackingModal = ({ isOpen, onClose, user, onStatusChange, onUserUpdate
                       </div>
                       <div className="col-span-7">
                         <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-rose-100 text-[#9E1C2E]">
-                          {u.additional_role || "Buyer"}
+                          {u.additional_role || displayUserType}
                         </span>
                       </div>
                     </div>

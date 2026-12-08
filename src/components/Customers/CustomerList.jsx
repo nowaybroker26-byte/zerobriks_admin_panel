@@ -26,7 +26,7 @@ import pdfFonts from "pdfmake/build/vfs_fonts";
 import { MyContext } from "../../App";
 import UserTrackingModal from "./UserTrackingModal";
 import EditCustomerModal from "./EditCustomerModal";
-import { Users, User, Building2, UserCheck } from "lucide-react";
+import { Users, User, Building2, UserCheck, KeyRound } from "lucide-react";
 import HorizontalScrollContainer from "../Common/HorizontalScrollContainer";
 import StickyTableWrapper from "../Common/StickyTableWrapper";
 
@@ -37,18 +37,27 @@ if (pdfFonts && pdfFonts.pdfMake) {
   pdfMake.vfs = pdfFonts;
 }
 
-// Groups shown in the admin. Agent and Cp have no exact group yet: they are
-// grouped with Buyer / Tenant here; change this table if they belong elsewhere.
+// Groups shown in the admin. Buyer and Tenant are shown separately.
 const USER_TYPE_GROUPS = {
   Builder: "Builder / Developer",
   Owner: "Owner",
-  Agent: "Buyer / Tenant",
-  Cp: "Buyer / Tenant",
-  Buyer: "Buyer / Tenant",
-  Tenant: "Buyer / Tenant",
+  Agent: "Tenant",
+  Cp: "Buyer",
+  Buyer: "Buyer",
+  Tenant: "Tenant",
 };
 
-const userTypeGroup = (value) => (value ? USER_TYPE_GROUPS[value] || value : "Not set");
+const userTypeGroup = (value) => {
+  if (!value) return "Not set";
+  const raw = String(value).trim();
+  if (USER_TYPE_GROUPS[raw]) return USER_TYPE_GROUPS[raw];
+  const lower = raw.toLowerCase();
+  if (lower.includes("builder") || lower.includes("developer")) return "Builder / Developer";
+  if (lower.includes("owner")) return "Owner";
+  if (lower.includes("tenant")) return "Tenant";
+  if (lower.includes("buyer")) return "Buyer";
+  return raw;
+};
 
 // API timestamps (created_at) are stored in UTC without a zone suffix.
 const parseApiDate = (value) => {
@@ -176,7 +185,8 @@ const CustomerList = () => {
     if (uType) {
       if (uType.includes("owner")) setSelectedUserType("Property Owner");
       else if (uType.includes("builder") || uType.includes("developer")) setSelectedUserType("Builder / Developer");
-      else if (uType.includes("buyer") || uType.includes("tenant")) setSelectedUserType("Buyer / Tenant");
+      else if (uType.includes("tenant")) setSelectedUserType("Tenant");
+      else if (uType.includes("buyer")) setSelectedUserType("Buyer");
     } else {
       setSelectedUserType("All");
     }
@@ -375,14 +385,17 @@ const CustomerList = () => {
   // User Counts by Type: dynamically calculated based on current context filters (e.g. Today, City, Status)
   const userCounts = useMemo(() => {
     let total = contextFilteredCustomers.length;
-    let buyerTenant = 0;
+    let buyer = 0;
+    let tenant = 0;
     let propertyOwner = 0;
     let builderDeveloper = 0;
 
     contextFilteredCustomers.forEach((c) => {
       const uType = String(c.user_type || "").trim().toLowerCase();
-      if (uType.includes("buyer") || uType.includes("tenant")) {
-        buyerTenant++;
+      if (uType.includes("tenant")) {
+        tenant++;
+      } else if (uType.includes("buyer")) {
+        buyer++;
       } else if (uType.includes("owner")) {
         propertyOwner++;
       } else if (uType.includes("builder") || uType.includes("developer")) {
@@ -390,7 +403,7 @@ const CustomerList = () => {
       }
     });
 
-    return { total, buyerTenant, propertyOwner, builderDeveloper };
+    return { total, buyer, tenant, propertyOwner, builderDeveloper };
   }, [contextFilteredCustomers]);
 
   // Filtered customers with user type filter and sorting applied
@@ -401,8 +414,11 @@ const CustomerList = () => {
       const target = selectedUserType.toLowerCase();
       result = result.filter((c) => {
         const uType = String(c.user_type || "").trim().toLowerCase();
-        if (target.includes("buyer") || target.includes("tenant")) {
-          return uType.includes("buyer") || uType.includes("tenant");
+        if (target.includes("tenant")) {
+          return uType.includes("tenant");
+        }
+        if (target.includes("buyer")) {
+          return uType.includes("buyer") && !uType.includes("tenant");
         }
         if (target.includes("owner")) {
           return uType.includes("owner");
@@ -429,15 +445,17 @@ const CustomerList = () => {
     return result;
   }, [contextFilteredCustomers, selectedUserType, sortBy]);
 
-  // Dynamic filtered count summary e.g. "20 Owners (Today)", "7 Buyers / Tenants", "14 Users"
+  // Dynamic filtered count summary e.g. "20 Owners (Today)", "7 Buyers", "4 Tenants", "14 Users"
   const filteredCountSummary = useMemo(() => {
     const count = filteredCustomers.length;
 
     let typeName = "Users";
     if (selectedUserType === "Property Owner") {
       typeName = count === 1 ? "Owner" : "Owners";
-    } else if (selectedUserType === "Buyer / Tenant") {
-      typeName = count === 1 ? "Buyer / Tenant" : "Buyers / Tenants";
+    } else if (selectedUserType === "Buyer") {
+      typeName = count === 1 ? "Buyer" : "Buyers";
+    } else if (selectedUserType === "Tenant") {
+      typeName = count === 1 ? "Tenant" : "Tenants";
     } else if (selectedUserType === "Builder / Developer") {
       typeName = count === 1 ? "Builder" : "Builders";
     } else if (selectedUserType !== "All") {
@@ -581,7 +599,8 @@ const CustomerList = () => {
         const uTypeLower = uTypeRaw.toLowerCase();
         let uType = "Property Owner";
         if (uTypeLower.includes("builder") || uTypeLower.includes("developer")) uType = "Builder / Developer";
-        else if (uTypeLower.includes("buyer") || uTypeLower.includes("tenant")) uType = "Buyer / Tenant";
+        else if (uTypeLower.includes("tenant")) uType = "Tenant";
+        else if (uTypeLower.includes("buyer")) uType = "Buyer";
         else if (uTypeRaw) uType = uTypeRaw;
 
         const isBlocked = String(c.status || "").toLowerCase() === "block";
@@ -724,8 +743,10 @@ const CustomerList = () => {
         let uType = "Property Owner";
         if (uTypeLower.includes("builder") || uTypeLower.includes("developer")) {
           uType = "Builder / Developer";
-        } else if (uTypeLower.includes("buyer") || uTypeLower.includes("tenant")) {
-          uType = "Buyer / Tenant";
+        } else if (uTypeLower.includes("tenant")) {
+          uType = "Tenant";
+        } else if (uTypeLower.includes("buyer")) {
+          uType = "Buyer";
         } else if (uTypeRaw) {
           uType = uTypeRaw;
         }
@@ -1273,7 +1294,7 @@ const CustomerList = () => {
         {/* ================================================================
             TOP USER TYPE SUMMARY STAT CARDS (Clickable Filter Cards)
         ================================================================= */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 my-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 my-3">
           {/* Card 1: Total Users */}
           <div
             onClick={() => setSelectedUserType("All")}
@@ -1336,11 +1357,11 @@ const CustomerList = () => {
             </div>
           </div>
 
-          {/* Card 3: Buyer / Tenant */}
+          {/* Card 3: Buyers */}
           <div
-            onClick={() => setSelectedUserType(selectedUserType === "Buyer / Tenant" ? "All" : "Buyer / Tenant")}
+            onClick={() => setSelectedUserType(selectedUserType === "Buyer" ? "All" : "Buyer")}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
-              selectedUserType === "Buyer / Tenant"
+              selectedUserType === "Buyer"
                 ? "bg-sky-500/10 border-sky-600 shadow-sm ring-1 ring-sky-600"
                 : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
             }`}
@@ -1348,22 +1369,53 @@ const CustomerList = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
-                  Buyer / Tenant
+                  Buyers
                 </span>
-                {selectedUserType === "Buyer / Tenant" && (
+                {selectedUserType === "Buyer" && (
                   <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300">
                     Active
                   </span>
                 )}
               </div>
               <span className="text-xl font-black text-gray-900 mt-0.5 block">
-                {userCounts.buyerTenant}
+                {userCounts.buyer}
               </span>
             </div>
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-              selectedUserType === "Buyer / Tenant" ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-600"
+              selectedUserType === "Buyer" ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-600"
             }`}>
               <UserCheck size={17} />
+            </div>
+          </div>
+
+          {/* Card 4: Tenants */}
+          <div
+            onClick={() => setSelectedUserType(selectedUserType === "Tenant" ? "All" : "Tenant")}
+            className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between shadow-2xs ${
+              selectedUserType === "Tenant"
+                ? "bg-teal-500/10 border-teal-600 shadow-sm ring-1 ring-teal-600"
+                : "bg-white border-gray-200/90 hover:border-gray-300 hover:shadow-sm"
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
+                  Tenants
+                </span>
+                {selectedUserType === "Tenant" && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              <span className="text-xl font-black text-gray-900 mt-0.5 block">
+                {userCounts.tenant}
+              </span>
+            </div>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+              selectedUserType === "Tenant" ? "bg-teal-600 text-white" : "bg-teal-50 text-teal-600"
+            }`}>
+              <KeyRound size={17} />
             </div>
           </div>
 
@@ -1484,7 +1536,7 @@ const CustomerList = () => {
               </div>
             </div>
 
-            {/* 2. User Type: Buyer / Tenant, Property Owner, Builder / Developer */}
+            {/* 2. User Type: Buyer, Tenant, Property Owner, Builder / Developer */}
             <div className="flex-shrink-0" style={{ width: "210px" }}>
               <select
                 value={selectedUserType}
@@ -1494,7 +1546,8 @@ const CustomerList = () => {
               >
                 <option value="All">All User Types ({userCounts.total})</option>
                 <option value="Property Owner">Property Owner ({userCounts.propertyOwner})</option>
-                <option value="Buyer / Tenant">Buyer / Tenant ({userCounts.buyerTenant})</option>
+                <option value="Buyer">Buyer ({userCounts.buyer})</option>
+                <option value="Tenant">Tenant ({userCounts.tenant})</option>
                 <option value="Builder / Developer">Builder / Developer ({userCounts.builderDeveloper})</option>
               </select>
             </div>
@@ -1990,9 +2043,24 @@ const CustomerList = () => {
 
                       {/* User Type */}
                       <td className="py-3 px-3">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
-                          {userTypeGroup(customer.user_type)}
-                        </span>
+                        {(() => {
+                          const groupLabel = userTypeGroup(customer.user_type);
+                          const gLower = groupLabel.toLowerCase();
+                          const badgeStyle = gLower.includes("tenant")
+                            ? "bg-teal-50 text-teal-700 border-teal-200"
+                            : gLower.includes("buyer")
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : gLower.includes("owner")
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : gLower.includes("builder") || gLower.includes("developer")
+                                  ? "bg-purple-50 text-purple-700 border-purple-200"
+                                  : "bg-gray-100 text-gray-700 border-gray-200";
+                          return (
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeStyle}`}>
+                              {groupLabel}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* Sign-up date */}

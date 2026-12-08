@@ -58,7 +58,7 @@ const PropertyCategoriesUsers = () => {
               <span className="text-gray-400">&rarr;</span>
             </li>
 
-            {/* Buyer / Tenant List Item */}
+            {/* Buyer List Item */}
             <li
               className="flex items-center justify-between p-6 transition-colors cursor-pointer hover:bg-gray-50"
               onClick={() => handleClick('Buyer')}
@@ -68,8 +68,25 @@ const PropertyCategoriesUsers = () => {
                   <FontAwesomeIcon icon={faStore} className="text-blue-600" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-gray-800">Buyer / Tenant</h2>
-                  <p className="text-sm text-gray-500">Explore and find properties as a buyer or tenant.</p>
+                  <h2 className="text-lg font-semibold text-gray-800">Buyer</h2>
+                  <p className="text-sm text-gray-500">Users looking to buy a property.</p>
+                </div>
+              </div>
+              <span className="text-gray-400">&rarr;</span>
+            </li>
+
+            {/* Tenant List Item */}
+            <li
+              className="flex items-center justify-between p-6 transition-colors cursor-pointer hover:bg-gray-50"
+              onClick={() => handleClick('Tenant')}
+            >
+              <div className="flex items-center">
+                <div className="flex items-center justify-center w-12 h-12 p-3 mr-4 bg-teal-100 rounded-full">
+                  <FontAwesomeIcon icon={faUser} className="text-teal-600" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-800">Tenant</h2>
+                  <p className="text-sm text-gray-500">Users looking to rent a property.</p>
                 </div>
               </div>
               <span className="text-gray-400">&rarr;</span>

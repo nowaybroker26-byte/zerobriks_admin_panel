@@ -69,6 +69,7 @@ const Properties = () => {
   const navigate = useNavigate();
   const firstLoad = useRef(true);
   const useFilterApi = useRef(false);
+  const fetchSeqRef = useRef(0);
   const tableTopRef = useRef(null);
   const allowedCities = getAllowedCitiesFromSession(); // [] = unrestricted
 
@@ -106,11 +107,14 @@ const Properties = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const trimmedSearchKeyword = searchKeyword.trim();
+  const trimmedLocality = locality.trim();
+
   const hasActiveFilters = Boolean(
-    searchKeyword ||
+    trimmedSearchKeyword ||
       category ||
       city ||
-      locality ||
+      trimmedLocality ||
       propertyType ||
       listingStatus ||
       fromDate ||
@@ -123,16 +127,27 @@ const Properties = () => {
   );
 
   useEffect(() => {
-    if (firstLoad.current || !hasActiveFilters) {
-      useFilterApi.current = false;
-      setCurrentPage(1);
-      fetchProperties(1, true, pageSize);
-      firstLoad.current = false;
-    } else {
-      useFilterApi.current = true;
-      setCurrentPage(1);
-      fetchProperties(1, false, pageSize);
+    const runFetch = () => {
+      if (firstLoad.current || !hasActiveFilters) {
+        useFilterApi.current = false;
+        setCurrentPage(1);
+        fetchProperties(1, true, pageSize);
+        firstLoad.current = false;
+      } else {
+        useFilterApi.current = true;
+        setCurrentPage(1);
+        fetchProperties(1, false, pageSize);
+      }
+    };
+
+    if (firstLoad.current) {
+      runFetch();
+      return;
     }
+
+    const delayMs = trimmedSearchKeyword || trimmedLocality ? 250 : 0;
+    const timer = setTimeout(runFetch, delayMs);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     category,
@@ -243,9 +258,11 @@ const Properties = () => {
       address_area: item.address_area || item.area || "",
       city_name: item.city_name || "",
       property_owner_image: item.property_owner_image || "",
+      property_owner_name: item.property_owner_name || item.connect_to_name || "",
       connect_to_name: item.connect_to_name || item.property_owner_name || "",
-      connect_to_no: item.connect_to_no || item.mobile_number || "",
+      connect_to_no: item.connect_to_no || item.mobile_number || item.owner_phone || "",
       connect_to_email: item.connect_to_email || item.email || "",
+      user_id: item.user_id || "",
       property_added_date: item.property_added_date || "",
       user_type: item.user_type || "",
       area: item.area || "",
@@ -262,6 +279,7 @@ const Properties = () => {
   };
 
   const fetchProperties = async (page = 1, useGetListing = false, customPageSize = pageSize, tab = activeTab) => {
+    const reqSeq = ++fetchSeqRef.current;
     setIsFetching(true);
     setError("");
     try {
@@ -274,6 +292,9 @@ const Properties = () => {
       );
       const headers = isRealToken ? { Authorization: `Token ${token}` } : {};
 
+      const activeSearch = searchKeyword.trim();
+      const activeLocality = locality.trim();
+
       const formData = new FormData();
       formData.append("page", page.toString());
       formData.append("page_size", customPageSize.toString());
@@ -281,10 +302,10 @@ const Properties = () => {
 
       let endpoint = `${EP.CUST_API_GET_LISTING_PROPERTIES_ADMIN}`;
       if (!useGetListing) {
-        if (searchKeyword) formData.append("search_keyword", searchKeyword);
+        if (activeSearch) formData.append("search_keyword", activeSearch);
         if (category) formData.append("property_category_type", category);
         if (city) formData.append("city_name", city);
-        if (locality) formData.append("address", locality);
+        if (activeLocality) formData.append("address", activeLocality);
         if (propertyType) formData.append("property_type", propertyType);
         if (listingStatus) formData.append("listing_status", listingStatus);
         if (fromDate) formData.append("from_date", fromDate);
@@ -302,13 +323,18 @@ const Properties = () => {
       let totalPagesCount = 1;
       let currentPageNum = page;
       let totalCountNum = 0;
+      let usedServerSearchApi = false;
 
       // 1. Try primary endpoint
       try {
         const response = await axios.post(endpoint, formData, { headers });
+        if (reqSeq !== fetchSeqRef.current) return;
         const extracted = extractDataAndPagination(response?.data, page, customPageSize);
         if (extracted.activeCount !== undefined) setActiveCount(extracted.activeCount);
         if (extracted.trashCount !== undefined) setTrashCount(extracted.trashCount);
+        if (!useGetListing) {
+          usedServerSearchApi = true;
+        }
         if (extracted.list && extracted.list.length > 0) {
           rawList = extracted.list;
           totalPagesCount = extracted.totalPages;
@@ -382,31 +408,37 @@ const Properties = () => {
         }
       }
 
-      // 5. Fallback for search/filter if my_properties_search_filter_admin returned empty (Only for active listings)
-      if (rawList.length === 0 && !useGetListing && tab === "active") {
+      // 5. Fallback for search/filter if primary search endpoint failed (Only for active listings)
+      if (!usedServerSearchApi && rawList.length === 0 && !useGetListing && tab === "active") {
         try {
           const resFilter = await axios.post(
             `${EP?.CUST_API_PROPERTY_SEARCH_FILTER || `${process.env.REACT_APP_API_BASE_URL}/cust_api/my_properties_search_filter`}`,
             formData,
             { headers }
           );
+          if (reqSeq !== fetchSeqRef.current) return;
           const extracted = extractDataAndPagination(resFilter?.data, page, customPageSize);
           if (extracted.list && extracted.list.length > 0) {
             rawList = extracted.list;
             totalPagesCount = extracted.totalPages;
             currentPageNum = extracted.currentPage;
             totalCountNum = extracted.totalCount;
+            usedServerSearchApi = true;
           }
         } catch (errF) {
           console.warn("property_search_filter fallback failed:", errF?.message);
         }
       }
 
+      if (reqSeq !== fetchSeqRef.current) return;
+
       if (rawList && rawList.length > 0) {
         let transformed = rawList.map(transformPropertyItem);
 
-        // Client-side filtering fallback if filters active and server returned unfiltered results
-        if (!useGetListing) {
+        // Only apply client-side filtering when falling back to an unfiltered listing endpoint.
+        // When the backend search/filter API succeeded, trust its case-insensitive server results
+        // (which also match User full_name, mobile_number, customer_id, email, property_no, etc.).
+        if (!useGetListing && !usedServerSearchApi) {
           if (category) {
             transformed = transformed.filter(
               (p) =>
@@ -427,21 +459,41 @@ const Properties = () => {
                 .includes(propertyType.toLowerCase().trim())
             );
           }
-          if (searchKeyword) {
-            const kw = searchKeyword.toLowerCase();
-            transformed = transformed.filter(
-              (p) =>
-                (p.property_name || "").toLowerCase().includes(kw) ||
-                (p.address || "").toLowerCase().includes(kw) ||
-                (p.address_area || "").toLowerCase().includes(kw)
-            );
+          if (activeSearch) {
+            const kw = activeSearch.toLowerCase().replace(/^#/, "");
+            const kwDigits = kw.replace(/\D/g, "");
+            transformed = transformed.filter((p) => {
+              const phoneStr = String(p.connect_to_no || "").toLowerCase();
+              const phoneDigits = phoneStr.replace(/\D/g, "");
+              return (
+                String(p.property_name || "").toLowerCase().includes(kw) ||
+                String(p._id || "").toLowerCase().includes(kw) ||
+                String(p.property_owner_name || "").toLowerCase().includes(kw) ||
+                String(p.connect_to_name || "").toLowerCase().includes(kw) ||
+                phoneStr.includes(kw) ||
+                (kwDigits.length >= 3 && phoneDigits.includes(kwDigits)) ||
+                String(p.connect_to_email || "").toLowerCase().includes(kw) ||
+                String(p.address || "").toLowerCase().includes(kw) ||
+                String(p.address_area || "").toLowerCase().includes(kw) ||
+                String(p.city_name || "").toLowerCase().includes(kw) ||
+                String(p.property_type || "").toLowerCase().includes(kw) ||
+                String(p.bhk_type || "").toLowerCase().includes(kw) ||
+                String(p.user_type || "").toLowerCase().includes(kw) ||
+                String(p.building_type || "").toLowerCase().includes(kw) ||
+                String(p.furnished_type || "").toLowerCase().includes(kw) ||
+                String(p.property_category_type || "").toLowerCase().includes(kw)
+              );
+            });
           }
         }
 
-        setTotalPages(totalPagesCount);
+        setTotalPages(transformed.length > 0 ? totalPagesCount : 1);
         setCurrentPage(currentPageNum);
-        setTotalCount(totalCountNum || transformed.length);
+        setTotalCount(transformed.length > 0 ? (totalCountNum || transformed.length) : 0);
         setProperties(transformed);
+        if (transformed.length === 0 && page === 1) {
+          setError("No properties found matching your criteria.");
+        }
       } else {
         setProperties([]);
         setTotalPages(1);
@@ -451,11 +503,14 @@ const Properties = () => {
         }
       }
     } catch (err) {
+      if (reqSeq !== fetchSeqRef.current) return;
       console.error("Error fetching properties:", err);
       if (page === 1) setError("Unable to load properties from server.");
     } finally {
-      setLoading(false);
-      setIsFetching(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setLoading(false);
+        setIsFetching(false);
+      }
     }
   };
 

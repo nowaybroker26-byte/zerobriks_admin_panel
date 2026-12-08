@@ -765,7 +765,18 @@ setDescription(data.project_description || "");
           : [],
 
                     project_name: data.project_name,
-                    mark_as_featured: data.mark_as_featured,
+                    mark_as_featured:
+                      String(data.mark_as_featured || "No").trim().toLowerCase() === "yes"
+                        ? "Yes"
+                        : "No",
+                    top_developer:
+                      String(data.top_developer || "No").trim().toLowerCase() === "yes"
+                        ? "Yes"
+                        : "No",
+                    upcoming_project:
+                      String(data.upcoming_project || "No").trim().toLowerCase() === "yes"
+                        ? "Yes"
+                        : "No",
                     building_type: data.building_type,
                     project_type: data.project_type,
                     address: data.address,
@@ -981,6 +992,8 @@ setDescription(data.project_description || "");
 "uncovered_parking",
                 "project_name",
                 "mark_as_featured",
+                "top_developer",
+                "upcoming_project",
                 "address",
                 "country",
                 "state",
@@ -1030,6 +1043,29 @@ setDescription(data.project_description || "");
                     form.append(field, formData[field]);
                 }
             });
+
+            // Always send normalized Yes/No values for Admin showcase toggles
+            form.set(
+                "mark_as_featured",
+                formData.mark_as_featured === true ||
+                String(formData.mark_as_featured || "No").trim().toLowerCase() === "yes"
+                    ? "Yes"
+                    : "No"
+            );
+            form.set(
+                "top_developer",
+                formData.top_developer === true ||
+                String(formData.top_developer || "No").trim().toLowerCase() === "yes"
+                    ? "Yes"
+                    : "No"
+            );
+            form.set(
+                "upcoming_project",
+                formData.upcoming_project === true ||
+                String(formData.upcoming_project || "No").trim().toLowerCase() === "yes"
+                    ? "Yes"
+                    : "No"
+            );
 
             // Conditionally append launch_date and possession_start
             if (formData.construction_status === "Ongoing") {
@@ -1279,27 +1315,81 @@ setDescription(data.project_description || "");
                   )}
                 </div>
 
-                {/* Featured Checkbox */}
-                <div className="flex items-center mb-4">
-                  <input
-                    type="checkbox"
-                    id="featured"
-                    className="mr-2 mb-2"
-                    checked={formData.mark_as_featured || false}
-                    onChange={(e) => {
-                      setFormData({
-                        ...formData,
-                        mark_as_featured: e.target.checked,
-                      });
-                      setIsModified(true);
-                    }}
-                  />
+                {/* Project Showcase Options (Top Developer, Upcoming Project, Featured) */}
+                <div className="mb-4 space-y-2.5 rounded-lg border border-gray-200 bg-rose-50/40 px-4 py-3">
+                  <label
+                    htmlFor="top_developer_admin"
+                    className="flex items-center gap-2.5 cursor-pointer select-none text-sm font-medium text-gray-800"
+                  >
+                    <input
+                      type="checkbox"
+                      id="top_developer_admin"
+                      name="top_developer"
+                      className="h-4 w-4 accent-[#700c28] cursor-pointer"
+                      checked={
+                        formData.top_developer === true ||
+                        String(formData.top_developer || "No").trim().toLowerCase() === "yes"
+                      }
+                      onChange={(e) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          top_developer: e.target.checked ? "Yes" : "No",
+                        }));
+                        setIsModified(true);
+                      }}
+                    />
+                    <span>Mark as Top Developer (Showcase in Top Developers)</span>
+                  </label>
+
+                  <label
+                    htmlFor="upcoming_project_admin"
+                    className="flex items-center gap-2.5 cursor-pointer select-none text-sm font-medium text-gray-800"
+                  >
+                    <input
+                      type="checkbox"
+                      id="upcoming_project_admin"
+                      name="upcoming_project"
+                      className="h-4 w-4 accent-[#700c28] cursor-pointer"
+                      checked={
+                        formData.upcoming_project === true ||
+                        String(formData.upcoming_project || "No").trim().toLowerCase() === "yes"
+                      }
+                      onChange={(e) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          upcoming_project: e.target.checked ? "Yes" : "No",
+                        }));
+                        setIsModified(true);
+                      }}
+                    />
+                    <span>Mark as Upcoming Project (Showcase in Upcoming Projects)</span>
+                  </label>
+
                   <label
                     htmlFor="featured"
-                    className="text-gray-700 flex items-center"
+                    className="flex items-center gap-2.5 cursor-pointer select-none text-sm font-medium text-gray-800"
                   >
-                    Showcase Your Project in the Top Projects
-                    <IoIosInformationCircle className="text-yellow-500 ml-1 cursor-pointer text-lg" />
+                    <input
+                      type="checkbox"
+                      id="featured"
+                      name="mark_as_featured"
+                      className="h-4 w-4 accent-[#700c28] cursor-pointer"
+                      checked={
+                        formData.mark_as_featured === true ||
+                        String(formData.mark_as_featured || "No").trim().toLowerCase() === "yes"
+                      }
+                      onChange={(e) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          mark_as_featured: e.target.checked ? "Yes" : "No",
+                        }));
+                        setIsModified(true);
+                      }}
+                    />
+                    <span className="flex items-center gap-1">
+                      Showcase Your Project in the Top Projects (Featured)
+                      <IoIosInformationCircle className="text-yellow-500 text-lg" />
+                    </span>
                   </label>
                 </div>
                 {/* Featured Checkbox */}

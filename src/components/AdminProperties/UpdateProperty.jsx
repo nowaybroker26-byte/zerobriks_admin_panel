@@ -286,9 +286,16 @@ useEffect(() => {
       const initialPrice = String(data.property_price || "");
       const initialRent = String(data.rent || data.property_price || "");
 
+      const normalizedFeatured =
+        String(data.mark_as_featured || "No").trim().toLowerCase() === "yes"
+          ? "Yes"
+          : "No";
+      setMarkAsFeatured(normalizedFeatured);
+
       setFormData((prev) => ({
         ...prev,
         ...data,
+        mark_as_featured: normalizedFeatured,
         property_price: initialPrice || initialRent,
         rent: initialRent,
         custom_deposit_amount: String(data.custom_deposit_amount || ""),
@@ -1133,6 +1140,12 @@ useEffect(() => {
 
       /* ---------------- Extra Fields ---------------- */
       form.append("property_id", id);
+      form.set(
+        "mark_as_featured",
+        String(formData.mark_as_featured || "No").trim().toLowerCase() === "yes"
+          ? "Yes"
+          : "No",
+      );
 
       form.append("area", builtUpArea);
       form.append("area_in", builtUpAreaUnit);
@@ -1749,34 +1762,49 @@ useEffect(() => {
                 )}
               </div>
 
-              {/* Featured Checkbox */}
-              {/* <div className="flex items-center mb-4">
-                <input
-                  type="checkbox"
-                  id="featured"
-                  name="mark_as_featured"
-                  className="mb-2 mr-2"
-                  checked={formData.mark_as_featured === "Yes"}
-                  onChange={(e) => {
-                    if (e.target.checked && featureCount <= 0) {
-                      setShowFeaturePopup(true);
-                      return;
-                    }
-
-                    setFormData({
-                      ...formData,
-                      mark_as_featured: e.target.checked ? "Yes" : "No",
-                    });
-                  }}
-                />
+              {/* Mark as Featured Option (Admin Control) */}
+              <div className="mb-4 rounded-lg border border-gray-200 bg-rose-50/40 px-4 py-3">
                 <label
                   htmlFor="featured"
-                  className="flex items-center text-gray-700"
+                  className="flex items-center gap-2.5 cursor-pointer select-none text-sm font-medium text-gray-800"
                 >
-                  Showcase Your Featured Property{" "}
-                  <IoIosInformationCircle className="ml-1 text-lg text-yellow-500 cursor-pointer" />
+                  <input
+                    type="checkbox"
+                    id="featured"
+                    name="mark_as_featured"
+                    className="h-4 w-4 accent-[#700c28] cursor-pointer"
+                    checked={
+                      String(formData.mark_as_featured || "No")
+                        .trim()
+                        .toLowerCase() === "yes"
+                    }
+                    onChange={(e) => {
+                      const val = e.target.checked ? "Yes" : "No";
+                      setMarkAsFeatured(val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        mark_as_featured: val,
+                      }));
+                    }}
+                  />
+                  <span>Mark as Featured Property</span>
+                  <span
+                    className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      String(formData.mark_as_featured || "No")
+                        .trim()
+                        .toLowerCase() === "yes"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-gray-100 text-gray-500"
+                    }`}
+                  >
+                    {String(formData.mark_as_featured || "No")
+                      .trim()
+                      .toLowerCase() === "yes"
+                      ? "Featured"
+                      : "Not Featured"}
+                  </span>
                 </label>
-              </div> */}
+              </div>
 
               {/* Property Category */}
               <div className="mb-4">

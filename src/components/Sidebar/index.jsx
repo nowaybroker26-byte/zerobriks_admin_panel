@@ -225,7 +225,8 @@ const Sidebar = ({ isSidebarOpen, toggleSidebar }) => {
     if (name === "Dashboard" && (location.pathname === "/admin" || location.pathname === "/admin/admin")) return true;
     if (name === "All Users" && (location.pathname === "/customers" || location.pathname === "/admin/customers")) return true;
     if (name === "Owners" && (location.pathname === "/user-type/Owner" || location.pathname === "/admin/user-type/Owner")) return true;
-    if (name === "Buyer / Tenant" && (location.pathname === "/user-type/Buyer" || location.pathname === "/admin/user-type/Buyer")) return true;
+    if (name === "Buyers" && (location.pathname === "/user-type/Buyer" || location.pathname === "/admin/user-type/Buyer")) return true;
+    if (name === "Tenants" && (location.pathname === "/user-type/Tenant" || location.pathname === "/admin/user-type/Tenant")) return true;
     if (name === "Builders" && (location.pathname === "/developers" || location.pathname === "/admin/developers")) return true;
     if (
       ["Reports", "City Analytics", "NRI Clients", "User Activity"].includes(name)

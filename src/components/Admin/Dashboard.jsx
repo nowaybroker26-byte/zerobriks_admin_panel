@@ -33,6 +33,8 @@ import {
   Calendar,
   X,
   LayoutDashboard,
+  KeyRound,
+  UserCheck,
 } from "lucide-react";
 import UserTrackingModal from "../Customers/UserTrackingModal";
 import { MyContext } from "../../App";
@@ -162,7 +164,8 @@ const Dashboard = () => {
       const t = (u.type || "").toLowerCase();
       let matchesTab = true;
       if (userTab === "owners") matchesTab = t.includes("owner");
-      else if (userTab === "buyers") matchesTab = t.includes("buyer") || t.includes("tenant");
+      else if (userTab === "buyers") matchesTab = t.includes("buyer") && !t.includes("tenant");
+      else if (userTab === "tenants") matchesTab = t.includes("tenant");
       else if (userTab === "pg") matchesTab = t.includes("pg");
       else if (userTab === "builders")
         matchesTab = t.includes("builder") || t.includes("developer");
@@ -212,7 +215,8 @@ const Dashboard = () => {
       "Metric,Count,Growth\n" +
       `Total Users,${kpi.total_users.count},${kpi.total_users.growth}\n` +
       `Property Owners,${kpi.owners.count},${kpi.owners.growth}\n` +
-      `Buyer / Tenant,${kpi.buyers.count + (kpi.tenants?.count || 0)},${kpi.buyers.growth}\n` +
+      `Buyers,${kpi.buyers?.count || 0},${kpi.buyers?.growth || "+0%"}\n` +
+      `Tenants,${kpi.tenants?.count || 0},${kpi.tenants?.growth || "+0%"}\n` +
       `Builders,${kpi.builders.count},${kpi.builders.growth}\n` +
       `Total Properties,${kpi.total_properties.count},${kpi.total_properties.growth}\n`;
 
@@ -243,12 +247,20 @@ const Dashboard = () => {
         pointHoverRadius: 5,
       },
       {
-        label: "Buyer / Tenant",
-        data: (regTrend.datasets?.buyers || []).map(
-          (b, i) => b + (regTrend.datasets?.tenants?.[i] || 0)
-        ),
+        label: "Buyers",
+        data: regTrend.datasets?.buyers || [],
         borderColor: "#D97706",
         backgroundColor: "#D97706",
+        borderWidth: 2,
+        tension: 0.35,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+      },
+      {
+        label: "Tenants",
+        data: regTrend.datasets?.tenants || [],
+        borderColor: "#0D9488",
+        backgroundColor: "#0D9488",
         borderWidth: 2,
         tension: 0.35,
         pointRadius: 3,
@@ -429,12 +441,20 @@ const Dashboard = () => {
       path: "/customers?type=Owner",
     },
     {
-      label: "Buyer / Tenant",
-      count: (kpi.buyers?.count || 0) + (kpi.tenants?.count || 0),
-      growth: kpi.buyers.growth,
-      icon: Users,
-      iconBg: "bg-red-50 text-red-700",
+      label: "Buyers",
+      count: kpi.buyers?.count || 0,
+      growth: kpi.buyers?.growth || "+0%",
+      icon: UserCheck,
+      iconBg: "bg-sky-50 text-sky-600",
       path: "/customers?type=Buyer",
+    },
+    {
+      label: "Tenants",
+      count: kpi.tenants?.count || 0,
+      growth: kpi.tenants?.growth || "+0%",
+      icon: KeyRound,
+      iconBg: "bg-teal-50 text-teal-600",
+      path: "/customers?type=Tenant",
     },
     {
       label: "Builders",
@@ -466,6 +486,13 @@ const Dashboard = () => {
       const filtered = cityUsers.filter((c) =>
         q ? (c.city || "").toLowerCase().includes(q) : true
       );
+      const totalAll = cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
+      const sumOwners = filtered.reduce((sum, x) => sum + (x.owners || 0), 0);
+      const sumBuyers = filtered.reduce((sum, x) => sum + (x.buyers || 0), 0);
+      const sumTenants = filtered.reduce((sum, x) => sum + (x.tenants || 0), 0);
+      const sumBuilders = filtered.reduce((sum, x) => sum + (x.builders || 0), 0);
+      const sumTotal = filtered.reduce((sum, x) => sum + (x.total || 0), 0);
+
       modalTitle = `All City Wise Users (${filtered.length} Cities)`;
       content = (
         <div className="overflow-x-auto">
@@ -475,8 +502,8 @@ const Dashboard = () => {
                 <th className="py-2.5 px-3">#</th>
                 <th className="py-2.5 px-3">City</th>
                 <th className="py-2.5 px-2 text-center">Owners</th>
-                <th className="py-2.5 px-2 text-center">Buyer / Tenant</th>
-                <th className="py-2.5 px-2 text-center">PG</th>
+                <th className="py-2.5 px-2 text-center">Buyers</th>
+                <th className="py-2.5 px-2 text-center">Tenants</th>
                 <th className="py-2.5 px-2 text-center">Builders</th>
                 <th className="py-2.5 px-2 text-center">% Share</th>
                 <th className="py-2.5 px-3 text-right">Total Users</th>
@@ -484,7 +511,8 @@ const Dashboard = () => {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filtered.map((c, idx) => {
-                const totalAll = cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
+                const buyersCount = c.buyers || 0;
+                const tenantsCount = c.tenants || 0;
                 const sharePct = ((c.total / totalAll) * 100).toFixed(1);
                 return (
                   <tr key={idx} className="hover:bg-gray-50/80 transition-colors">
@@ -494,10 +522,10 @@ const Dashboard = () => {
                       {(c.owners || 0).toLocaleString("en-IN")}
                     </td>
                     <td className="py-2.5 px-2 text-center font-semibold text-[#D97706]">
-                      {(((c.buyers || 0) + (c.tenants || 0))).toLocaleString("en-IN")}
+                      {buyersCount.toLocaleString("en-IN")}
                     </td>
-                    <td className="py-2.5 px-2 text-center font-semibold text-[#7C3AED]">
-                      {(c.pg || 0).toLocaleString("en-IN")}
+                    <td className="py-2.5 px-2 text-center font-semibold text-[#0D9488]">
+                      {tenantsCount.toLocaleString("en-IN")}
                     </td>
                     <td className="py-2.5 px-2 text-center font-semibold text-[#10B981]">
                       {(c.builders || 0).toLocaleString("en-IN")}
@@ -521,6 +549,31 @@ const Dashboard = () => {
                 </tr>
               )}
             </tbody>
+            {filtered.length > 0 && (
+              <tfoot>
+                <tr className="border-t-2 border-gray-200 bg-gray-50/90 font-bold text-xs">
+                  <td className="py-2.5 px-3 text-gray-500" colSpan={2}>
+                    Total ({filtered.length} {filtered.length === 1 ? "City" : "Cities"})
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-[#7A0E2E]">
+                    {sumOwners.toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-[#D97706]">
+                    {sumBuyers.toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-[#0D9488]">
+                    {sumTenants.toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-[#10B981]">
+                    {sumBuilders.toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-gray-500">100%</td>
+                  <td className="py-2.5 px-3 text-right font-black text-gray-900">
+                    {sumTotal.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       );
@@ -537,7 +590,8 @@ const Dashboard = () => {
                 <th className="py-2.5 px-3">#</th>
                 <th className="py-2.5 px-3">City</th>
                 <th className="py-2.5 px-2 text-center">Owners</th>
-                <th className="py-2.5 px-2 text-center">Buyer / Tenant</th>
+                <th className="py-2.5 px-2 text-center">Buyers</th>
+                <th className="py-2.5 px-2 text-center">Tenants</th>
                 <th className="py-2.5 px-2 text-center">Total Users</th>
                 <th className="py-2.5 px-2 text-center">Properties</th>
                 <th className="py-2.5 px-3 text-right">Growth Potential</th>
@@ -552,7 +606,10 @@ const Dashboard = () => {
                     {(row.owners || 0).toLocaleString("en-IN")}
                   </td>
                   <td className="py-2.5 px-2 text-center text-gray-700">
-                    {(((row.buyers || 0) + (row.tenants || 0))).toLocaleString("en-IN")}
+                    {(row.buyers || 0).toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2.5 px-2 text-center text-gray-700">
+                    {(row.tenants || 0).toLocaleString("en-IN")}
                   </td>
                   <td className="py-2.5 px-2 text-center font-bold text-gray-900">
                     {(row.total_users || 0).toLocaleString("en-IN")}
@@ -569,7 +626,7 @@ const Dashboard = () => {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-gray-400 font-medium">
+                  <td colSpan={8} className="py-8 text-center text-gray-400 font-medium">
                     No matching cities found
                   </td>
                 </tr>
@@ -832,9 +889,9 @@ const Dashboard = () => {
         </div>
 
         {/* =========================================================================
-            ROW 1: 5 KPI STATS CARDS (Buyer / Tenant unified)
+            ROW 1: 6 KPI STATS CARDS (Buyers & Tenants separated)
         ========================================================================= */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-3.5">
           {kpiCards.map((card, i) => {
             const IconComp = card.icon;
             return (
@@ -901,7 +958,10 @@ const Dashboard = () => {
                   <span className="w-2 h-2 rounded-full bg-[#7A0E2E]" /> Owners
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Buyer / Tenant
+                  <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Buyers
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> Tenants
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Builders
@@ -940,10 +1000,10 @@ const Dashboard = () => {
                   <span className="w-2 h-2 rounded-full bg-[#7A0E2E]" /> Owners
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Buyer / Tenant
+                  <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Buyers
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#7C3AED]" /> PG
+                  <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> Tenants
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Builders
@@ -951,104 +1011,146 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="space-y-2.5 my-auto">
-              {cityUsers.slice(0, 5).map((c, idx) => {
-                const totalAll =
-                  cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
-                const maxCityTotal = Math.max(
-                  ...cityUsers.map((x) => x.total || 1),
-                  1
-                );
-                const widthRatio = Math.max((c.total / maxCityTotal) * 100, 8);
-                const t = c.total || 1;
-                const sharePct = ((c.total / totalAll) * 100).toFixed(1);
-                const ownerPct = Math.round(((c.owners || 0) / t) * 100);
-                const buyerPct = Math.round(
-                  (((c.buyers || 0) + (c.tenants || 0)) / t) * 100
-                );
-                const pgPct = Math.round(((c.pg || 0) / t) * 100);
-                const builderPct = Math.round(((c.builders || 0) / t) * 100);
-                const tooltipText = `${c.city}: ${c.total.toLocaleString(
-                  "en-IN"
-                )} users (${sharePct}% of total)\n• Owners: ${(
-                  c.owners || 0
-                ).toLocaleString("en-IN")} (${ownerPct}%)\n• Buyer/Tenant: ${(
-                  (c.buyers || 0) + (c.tenants || 0)
-                ).toLocaleString("en-IN")} (${buyerPct}%)\n• PG: ${(
-                  c.pg || 0
-                ).toLocaleString("en-IN")} (${pgPct}%)\n• Builders: ${(
-                  c.builders || 0
-                ).toLocaleString("en-IN")} (${builderPct}%)`;
+            <div className="space-y-3 my-auto">
+              {cityUsers.length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400 font-medium">
+                  No city-wise user registrations found for this period.
+                </div>
+              ) : (
+                cityUsers.slice(0, 5).map((c, idx) => {
+                  const totalAll =
+                    cityUsers.reduce((sum, x) => sum + (x.total || 0), 0) || 1;
+                  const maxCityTotal = Math.max(
+                    ...cityUsers.map((x) => x.total || 1),
+                    1
+                  );
+                  const widthRatio = Math.max((c.total / maxCityTotal) * 100, 8);
+                  const t = c.total || 1;
+                  const sharePct = ((c.total / totalAll) * 100).toFixed(1);
+                  const ownersCount = c.owners || 0;
+                  const buyersCount = c.buyers || 0;
+                  const tenantsCount = c.tenants || 0;
+                  const buildersCount = c.builders || 0;
+                  const ownerPct = Math.round((ownersCount / t) * 100);
+                  const buyerPct = Math.round((buyersCount / t) * 100);
+                  const tenantPct = Math.round((tenantsCount / t) * 100);
+                  const builderPct = Math.round((buildersCount / t) * 100);
+                  const tooltipText = `${c.city}: ${c.total.toLocaleString(
+                    "en-IN"
+                  )} users (${sharePct}% of total)\n• Owners: ${ownersCount.toLocaleString(
+                    "en-IN"
+                  )} (${ownerPct}%)\n• Buyers: ${buyersCount.toLocaleString(
+                    "en-IN"
+                  )} (${buyerPct}%)\n• Tenants: ${tenantsCount.toLocaleString(
+                    "en-IN"
+                  )} (${tenantPct}%)\n• Builders: ${buildersCount.toLocaleString(
+                    "en-IN"
+                  )} (${builderPct}%)`;
 
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2 text-xs"
-                    title={tooltipText}
-                  >
-                    <span className="w-20 text-[11px] font-medium text-gray-700 truncate">
-                      {c.city}
-                    </span>
-                    <div className="flex-1 bg-gray-100 h-4 rounded-md overflow-hidden relative cursor-pointer shadow-2xs">
-                      <div
-                        className="h-full flex"
-                        style={{ width: `${widthRatio}%` }}
-                      >
-                        <div
-                          style={{
-                            width: `${(c.owners / t) * 100}%`,
-                            backgroundColor: "#7A0E2E",
-                          }}
-                          title={`Owners: ${(c.owners || 0).toLocaleString(
-                            "en-IN"
-                          )} (${ownerPct}%)`}
-                        />
-                        <div
-                          style={{
-                            width: `${
-                              (((c.buyers || 0) + (c.tenants || 0)) / t) * 100
-                            }%`,
-                            backgroundColor: "#D97706",
-                          }}
-                          title={`Buyer / Tenant: ${(
-                            (c.buyers || 0) + (c.tenants || 0)
-                          ).toLocaleString("en-IN")} (${buyerPct}%)`}
-                        />
-                        <div
-                          style={{
-                            width: `${(c.pg / t) * 100}%`,
-                            backgroundColor: "#7C3AED",
-                          }}
-                          title={`PG: ${(c.pg || 0).toLocaleString(
-                            "en-IN"
-                          )} (${pgPct}%)`}
-                        />
-                        <div
-                          style={{
-                            width: `${(c.builders / t) * 100}%`,
-                            backgroundColor: "#10B981",
-                          }}
-                          title={`Builders: ${(c.builders || 0).toLocaleString(
-                            "en-IN"
-                          )} (${builderPct}%)`}
-                        />
+                  return (
+                    <div key={idx} className="space-y-1" title={tooltipText}>
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="w-20 text-[11px] font-semibold text-gray-800 truncate">
+                          {c.city}
+                        </span>
+                        <div className="flex-1 bg-gray-100 h-4 rounded-md overflow-hidden relative cursor-pointer shadow-2xs">
+                          <div
+                            className="h-full flex"
+                            style={{ width: `${widthRatio}%` }}
+                          >
+                            {ownersCount > 0 && (
+                              <div
+                                style={{
+                                  width: `${(ownersCount / t) * 100}%`,
+                                  backgroundColor: "#7A0E2E",
+                                }}
+                                title={`Owners: ${ownersCount.toLocaleString(
+                                  "en-IN"
+                                )} (${ownerPct}%)`}
+                              />
+                            )}
+                            {buyersCount > 0 && (
+                              <div
+                                style={{
+                                  width: `${(buyersCount / t) * 100}%`,
+                                  backgroundColor: "#D97706",
+                                }}
+                                title={`Buyers: ${buyersCount.toLocaleString(
+                                  "en-IN"
+                                )} (${buyerPct}%)`}
+                              />
+                            )}
+                            {tenantsCount > 0 && (
+                              <div
+                                style={{
+                                  width: `${(tenantsCount / t) * 100}%`,
+                                  backgroundColor: "#0D9488",
+                                }}
+                                title={`Tenants: ${tenantsCount.toLocaleString(
+                                  "en-IN"
+                                )} (${tenantPct}%)`}
+                              />
+                            )}
+                            {buildersCount > 0 && (
+                              <div
+                                style={{
+                                  width: `${(buildersCount / t) * 100}%`,
+                                  backgroundColor: "#10B981",
+                                }}
+                                title={`Builders: ${buildersCount.toLocaleString(
+                                  "en-IN"
+                                )} (${builderPct}%)`}
+                              />
+                            )}
+                          </div>
+                          {/* Percentage label on progress bar */}
+                          <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-700 bg-white/85 backdrop-blur-xs px-1 rounded select-none pointer-events-none">
+                            {sharePct}%
+                          </span>
+                        </div>
+                        <div className="w-16 text-right flex items-center justify-end gap-1 flex-shrink-0">
+                          <span className="font-bold text-gray-900 text-[11px]">
+                            {c.total.toLocaleString("en-IN")}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#7A0E2E] bg-rose-50 px-1 py-0.2 rounded border border-rose-200/60">
+                            {Math.round((c.total / totalAll) * 100)}%
+                          </span>
+                        </div>
                       </div>
-                      {/* Percentage label on progress bar */}
-                      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-gray-700 bg-white/85 backdrop-blur-xs px-1 rounded select-none pointer-events-none">
-                        {sharePct}%
-                      </span>
+                      {/* Exact Role Breakdown per City */}
+                      <div className="pl-[88px] flex flex-wrap items-center gap-2 text-[10px] text-gray-500 font-medium">
+                        <span>
+                          Owners:{" "}
+                          <strong className="text-[#7A0E2E]">
+                            {ownersCount}
+                          </strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Buyers:{" "}
+                          <strong className="text-[#D97706]">
+                            {buyersCount}
+                          </strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Tenants:{" "}
+                          <strong className="text-[#0D9488]">
+                            {tenantsCount}
+                          </strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Builders:{" "}
+                          <strong className="text-[#10B981]">
+                            {buildersCount}
+                          </strong>
+                        </span>
+                      </div>
                     </div>
-                    <div className="w-16 text-right flex items-center justify-end gap-1 flex-shrink-0">
-                      <span className="font-bold text-gray-900 text-[11px]">
-                        {c.total.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#7A0E2E] bg-rose-50 px-1 py-0.2 rounded border border-rose-200/60">
-                        {Math.round((c.total / totalAll) * 100)}%
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -1273,7 +1375,11 @@ const Dashboard = () => {
                 },
                 {
                   id: "buyers",
-                  label: `Buyer / Tenant (${((kpi.buyers?.count || 0) + (kpi.tenants?.count || 0)).toLocaleString("en-IN")})`,
+                  label: `Buyers (${(kpi.buyers?.count || 0).toLocaleString("en-IN")})`,
+                },
+                {
+                  id: "tenants",
+                  label: `Tenants (${(kpi.tenants?.count || 0).toLocaleString("en-IN")})`,
                 },
                 {
                   id: "builders",
@@ -1316,7 +1422,10 @@ const Dashboard = () => {
                     if (typeLower.includes("owner"))
                       badgeClass =
                         "bg-amber-50 text-amber-700 border border-amber-200";
-                    else if (typeLower.includes("buyer") || typeLower.includes("tenant"))
+                    else if (typeLower.includes("tenant"))
+                      badgeClass =
+                        "bg-teal-50 text-teal-700 border border-teal-200";
+                    else if (typeLower.includes("buyer"))
                       badgeClass =
                         "bg-sky-50 text-sky-700 border border-sky-200";
                     else if (typeLower.includes("pg"))
@@ -1348,7 +1457,7 @@ const Dashboard = () => {
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${badgeClass}`}
                           >
-                            {typeLower.includes("buyer") || typeLower.includes("tenant") ? "Buyer / Tenant" : u.type}
+                            {typeLower.includes("tenant") ? "Tenant" : typeLower.includes("buyer") ? "Buyer" : u.type}
                           </span>
                         </td>
                         <td className="py-2.5 px-2 text-gray-700 font-medium">
@@ -1485,7 +1594,8 @@ const Dashboard = () => {
                   <tr className="border-b border-gray-200 text-gray-400 font-bold text-[10px]">
                     <th className="pb-2 pr-2">City</th>
                     <th className="pb-2 px-1.5 text-center">Owners</th>
-                    <th className="pb-2 px-1.5 text-center">Buyer / Tenant</th>
+                    <th className="pb-2 px-1.5 text-center">Buyers</th>
+                    <th className="pb-2 px-1.5 text-center">Tenants</th>
                     <th className="pb-2 px-1.5 text-center">Total Users</th>
                     <th className="pb-2 px-1.5 text-center">Properties</th>
                     <th className="pb-2 pl-1.5 text-right">Growth</th>
@@ -1501,7 +1611,10 @@ const Dashboard = () => {
                         {row.owners.toLocaleString("en-IN")}
                       </td>
                       <td className="py-2.5 px-1.5 text-center text-gray-600">
-                        {((row.buyers || 0) + (row.tenants || 0)).toLocaleString("en-IN")}
+                        {(row.buyers || 0).toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-2.5 px-1.5 text-center text-gray-600">
+                        {(row.tenants || 0).toLocaleString("en-IN")}
                       </td>
                       <td className="py-2.5 px-1.5 text-center font-bold text-gray-900">
                         {row.total_users.toLocaleString("en-IN")}

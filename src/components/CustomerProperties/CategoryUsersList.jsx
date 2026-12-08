@@ -363,7 +363,7 @@ const CategoryUsersList = () => {
   }
 
   const userTitle =
-    user === "Agent" ? "Tenant" : user === "Buyer" ? "Buyer / Tenant" : user;
+    user === "Agent" ? "Tenant" : user === "Buyer" ? "Buyer" : user === "Tenant" ? "Tenant" : user;
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-6">

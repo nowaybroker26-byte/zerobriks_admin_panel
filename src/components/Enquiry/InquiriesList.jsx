@@ -8,7 +8,7 @@ import pdfMake from "pdfmake/build/pdfmake";
 import pdfFonts from "pdfmake/build/vfs_fonts";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faPhoneAlt,
+  faPhone,
   faEnvelope,
   faHouseUser,
   faSearch,
@@ -173,7 +173,7 @@ const InquiriesList = () => {
           setActiveProperties(Array.from(new Set(names)).sort());
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 2. Fetch projects
     axios
@@ -186,7 +186,7 @@ const InquiriesList = () => {
           setActiveProjects(Array.from(new Set(names)).sort());
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Format date helper
@@ -342,8 +342,11 @@ const InquiriesList = () => {
         const uType = String(
           i.user_type || (i.property_details || {}).user_type || ""
         ).trim().toLowerCase();
-        if (target.includes("buyer") || target.includes("tenant")) {
-          return uType.includes("buyer") || uType.includes("tenant");
+        if (target.includes("tenant")) {
+          return uType.includes("tenant");
+        }
+        if (target.includes("buyer")) {
+          return uType.includes("buyer") && !uType.includes("tenant");
         }
         if (target.includes("owner")) {
           return uType.includes("owner");
@@ -636,9 +639,8 @@ const InquiriesList = () => {
                     color: "#7A0E2E",
                   },
                   {
-                    text: `Generated on: ${new Date().toLocaleString("en-IN")} | Total Inquiries: ${filteredInquiries.length}${
-                      activeFilterSummary.length > 0 ? ` | Filters: [${activeFilterSummary.join(", ")}]` : " | All Inquiries"
-                    }`,
+                    text: `Generated on: ${new Date().toLocaleString("en-IN")} | Total Inquiries: ${filteredInquiries.length}${activeFilterSummary.length > 0 ? ` | Filters: [${activeFilterSummary.join(", ")}]` : " | All Inquiries"
+                      }`,
                     fontSize: 8,
                     color: "#64748B",
                     margin: [0, 2, 0, 8],
@@ -764,7 +766,7 @@ const InquiriesList = () => {
               inqDate = String(rawDate);
             }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         return {
           "Sr No": idx + 1,
@@ -1037,7 +1039,8 @@ const InquiriesList = () => {
                 style={{ height: "36px" }}
               >
                 <option value="All">User Type</option>
-                <option value="Buyer / Tenant">Buyer / Tenant</option>
+                <option value="Buyer">Buyer</option>
+                <option value="Tenant">Tenant</option>
                 <option value="Property Owner">Property Owner</option>
                 <option value="Builder / Developer">Builder / Developer</option>
               </select>
@@ -1135,7 +1138,7 @@ const InquiriesList = () => {
                     if (inp && inp.showPicker) {
                       try {
                         inp.showPicker();
-                      } catch (_) {}
+                      } catch (_) { }
                     }
                   }}
                   title="Click to open calendar and select particular date"
@@ -1179,7 +1182,7 @@ const InquiriesList = () => {
                       if (inp && inp.showPicker) {
                         try {
                           inp.showPicker();
-                        } catch (_) {}
+                        } catch (_) { }
                       }
                     }}
                     title="From Date"
@@ -1218,7 +1221,7 @@ const InquiriesList = () => {
                       if (inp && inp.showPicker) {
                         try {
                           inp.showPicker();
-                        } catch (_) {}
+                        } catch (_) { }
                       }
                     }}
                     title="To Date"
@@ -1271,352 +1274,352 @@ const InquiriesList = () => {
         {/* Data Table */}
         <StickyTableWrapper className="mt-3">
           <div className="overflow-x-auto">
-          <table
-            className="table table-hover align-middle border-separate border-spacing-0 w-full"
-            style={{ borderRadius: "10px", overflow: "hidden" }}
-          >
-            <thead>
-              <tr style={{ backgroundColor: "#7A0E2E" }}>
-                <th
-                  className="py-3 px-3 text-center text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", width: "48px" }}
-                >
-                  #
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "175px" }}
-                >
-                  Lead / Inquirer
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "145px" }}
-                >
-                  Contact Info
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "185px" }}
-                >
-                  Property / Project
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "195px" }}
-                >
-                  Owner / Builder (Lead For)
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "230px" }}
-                >
-                  Message
-                </th>
-                <th
-                  className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "140px" }}
-                >
-                  Date & Time
-                </th>
-                <th
-                  className="py-3 px-3 text-center text-xs font-bold text-white tracking-wide align-middle"
-                  style={{ backgroundColor: "#7A0E2E", minWidth: "130px" }}
-                >
-                  Actions
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-12">
-                    <div
-                      className="spinner-border text-danger"
-                      role="status"
-                      style={{ color: "#7A0E2E", width: "2.2rem", height: "2.2rem" }}
-                    >
-                      <span className="visually-hidden">Loading inquiries...</span>
-                    </div>
-                    <p className="text-muted mt-2.5 text-xs font-semibold mb-0">
-                      Loading property inquiries...
-                    </p>
-                  </td>
+            <table
+              className="table table-hover align-middle border-separate border-spacing-0 w-full"
+              style={{ borderRadius: "10px", overflow: "hidden" }}
+            >
+              <thead>
+                <tr style={{ backgroundColor: "#7A0E2E" }}>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", width: "48px" }}
+                  >
+                    #
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "175px" }}
+                  >
+                    Lead / Inquirer
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "145px" }}
+                  >
+                    Contact Info
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "185px" }}
+                  >
+                    Property / Project
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "195px" }}
+                  >
+                    Owner / Builder (Lead For)
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "230px" }}
+                  >
+                    Message
+                  </th>
+                  <th
+                    className="py-3 px-3.5 text-left text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "140px" }}
+                  >
+                    Date & Time
+                  </th>
+                  <th
+                    className="py-3 px-3 text-center text-xs font-bold text-white tracking-wide align-middle"
+                    style={{ backgroundColor: "#7A0E2E", minWidth: "130px" }}
+                  >
+                    Actions
+                  </th>
                 </tr>
-              ) : filteredInquiries.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-12">
-                    <div
-                      className="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
-                      style={{
-                        width: "44px",
-                        height: "44px",
-                        backgroundColor: "rgba(122, 14, 46, 0.08)",
-                        color: "#7A0E2E",
-                      }}
-                    >
-                      <FontAwesomeIcon icon={faHouseUser} className="text-base" />
-                    </div>
-                    <h6 className="fw-bold text-gray-900 mb-1 text-sm">
-                      {inquiries.length === 0
-                        ? "No Inquiries Found"
-                        : "No Matching Inquiries Found"}
-                    </h6>
-                    <p className="text-muted text-xs mb-3">
-                      {inquiries.length === 0
-                        ? "Customer inquiries submitted for your properties will appear here."
-                        : "Try adjusting your filter options to find what you are looking for."}
-                    </p>
-                    {hasActiveFilters ? (
-                      <button
-                        onClick={handleResetAllFilters}
-                        className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-lg text-xs font-semibold"
+              </thead>
+
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="text-center py-12">
+                      <div
+                        className="spinner-border text-danger"
+                        role="status"
+                        style={{ color: "#7A0E2E", width: "2.2rem", height: "2.2rem" }}
                       >
-                        Reset All Filters
-                      </button>
-                    ) : (
-                      <button
-                        onClick={fetchInquiries}
-                        className="btn btn-sm text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs"
-                        style={{ backgroundColor: "#7A0E2E" }}
+                        <span className="visually-hidden">Loading inquiries...</span>
+                      </div>
+                      <p className="text-muted mt-2.5 text-xs font-semibold mb-0">
+                        Loading property inquiries...
+                      </p>
+                    </td>
+                  </tr>
+                ) : filteredInquiries.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="text-center py-12">
+                      <div
+                        className="d-inline-flex align-items-center justify-content-center rounded-circle mb-2"
+                        style={{
+                          width: "44px",
+                          height: "44px",
+                          backgroundColor: "rgba(122, 14, 46, 0.08)",
+                          color: "#7A0E2E",
+                        }}
                       >
-                        <FontAwesomeIcon icon={faSyncAlt} className="me-1" />
-                        Reload
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                paginatedInquiries.map((inquiry, index) => {
-                  const rowNumber = (currentPage - 1) * pageSize + index + 1;
-                  const isCopied = copiedId === inquiry.property_id;
-                  const propertyName =
-                    inquiry.enquiry_property_name ||
-                    (inquiry.property_details || {}).property_name ||
-                    inquiry.property_name ||
-                    "";
-                  const cityName =
-                    inquiry.enquiry_property_city ||
-                    (inquiry.property_details || {}).city_name ||
-                    inquiry.city ||
-                    "";
-                  const projectName =
-                    inquiry.project_name ||
-                    (inquiry.property_details || {}).project_name ||
-                    "";
-                  const userType =
-                    inquiry.user_type ||
-                    (inquiry.property_details || {}).user_type ||
-                    "";
+                        <FontAwesomeIcon icon={faHouseUser} className="text-base" />
+                      </div>
+                      <h6 className="fw-bold text-gray-900 mb-1 text-sm">
+                        {inquiries.length === 0
+                          ? "No Inquiries Found"
+                          : "No Matching Inquiries Found"}
+                      </h6>
+                      <p className="text-muted text-xs mb-3">
+                        {inquiries.length === 0
+                          ? "Customer inquiries submitted for your properties will appear here."
+                          : "Try adjusting your filter options to find what you are looking for."}
+                      </p>
+                      {hasActiveFilters ? (
+                        <button
+                          onClick={handleResetAllFilters}
+                          className="btn btn-sm btn-outline-secondary px-3 py-1.5 rounded-lg text-xs font-semibold"
+                        >
+                          Reset All Filters
+                        </button>
+                      ) : (
+                        <button
+                          onClick={fetchInquiries}
+                          className="btn btn-sm text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs"
+                          style={{ backgroundColor: "#7A0E2E" }}
+                        >
+                          <FontAwesomeIcon icon={faSyncAlt} className="me-1" />
+                          Reload
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedInquiries.map((inquiry, index) => {
+                    const rowNumber = (currentPage - 1) * pageSize + index + 1;
+                    const isCopied = copiedId === inquiry.property_id;
+                    const propertyName =
+                      inquiry.enquiry_property_name ||
+                      (inquiry.property_details || {}).property_name ||
+                      inquiry.property_name ||
+                      "";
+                    const cityName =
+                      inquiry.enquiry_property_city ||
+                      (inquiry.property_details || {}).city_name ||
+                      inquiry.city ||
+                      "";
+                    const projectName =
+                      inquiry.project_name ||
+                      (inquiry.property_details || {}).project_name ||
+                      "";
+                    const userType =
+                      inquiry.user_type ||
+                      (inquiry.property_details || {}).user_type ||
+                      "";
 
-                  const ownerInfo = getOwnerBuilderInfo(inquiry);
-                  const isBuilder =
-                    ownerInfo.type.toLowerCase().includes("builder") ||
-                    ownerInfo.type.toLowerCase().includes("developer");
+                    const ownerInfo = getOwnerBuilderInfo(inquiry);
+                    const isBuilder =
+                      ownerInfo.type.toLowerCase().includes("builder") ||
+                      ownerInfo.type.toLowerCase().includes("developer");
 
-                  return (
-                    <tr
-                      key={inquiry._id || index}
-                      className="hover:bg-rose-50/20 transition-colors"
-                      style={{ borderBottom: "1px solid #F1F5F9" }}
-                    >
-                      <td className="px-3 text-center text-gray-500 font-semibold text-xs">
-                        {rowNumber}
-                      </td>
+                    return (
+                      <tr
+                        key={inquiry._id || index}
+                        className="hover:bg-rose-50/20 transition-colors"
+                        style={{ borderBottom: "1px solid #F1F5F9" }}
+                      >
+                        <td className="px-3 text-center text-gray-500 font-semibold text-xs">
+                          {rowNumber}
+                        </td>
 
-                      {/* User Info (Lead / Inquirer) */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-xs select-none"
-                            style={{ backgroundColor: "#7A0E2E" }}
-                          >
-                            {(inquiry.name || "U").charAt(0).toUpperCase()}
-                          </div>
-                          <div>
-                            <span className="font-bold text-gray-900 text-xs block">
-                              {inquiry.name || "Anonymous User"}
-                            </span>
-                            {inquiry.email && (
-                              <a
-                                href={`mailto:${inquiry.email}`}
-                                className="text-gray-500 text-[11px] hover:text-[#7A0E2E] transition-colors inline-flex items-center gap-1"
-                                title="Send Email"
-                              >
-                                <FontAwesomeIcon icon={faEnvelope} className="text-[10px]" />
-                                <span className="truncate max-w-[140px]">{inquiry.email}</span>
-                              </a>
-                            )}
-                            {userType && (
-                              <span className="badge bg-light text-muted border text-[9px] px-1.5 py-0.5 mt-0.5 block w-fit">
-                                {userType}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Contact Number & City */}
-                      <td className="py-3 px-3 text-xs">
-                        {inquiry.contact_number ? (
-                          <a
-                            href={`tel:${inquiry.contact_number}`}
-                            className="badge rounded-pill px-2.5 py-1 font-semibold text-decoration-none inline-flex items-center gap-1"
-                            style={{
-                              backgroundColor: "rgba(166, 129, 57, 0.12)",
-                              color: "#85621e",
-                              border: "1px solid rgba(166, 129, 57, 0.25)",
-                              fontSize: "11px",
-                            }}
-                            title="Call user"
-                          >
-                            <FontAwesomeIcon icon={faPhoneAlt} className="text-[10px]" />
-                            <span>{inquiry.contact_number}</span>
-                          </a>
-                        ) : (
-                          <span className="text-gray-400 text-xs">—</span>
-                        )}
-                        {cityName && (
-                          <div className="text-gray-500 text-[11px] font-medium flex items-center gap-1 mt-1">
-                            <FontAwesomeIcon icon={faCity} className="text-[#7A0E2E] text-[10px]" />
-                            <span>{cityName}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Property / Project */}
-                      <td className="py-3 px-3 text-xs">
-                        {propertyName ? (
-                          <div className="font-semibold text-gray-900 leading-tight">
-                            {propertyName}
-                          </div>
-                        ) : (
-                          <span className="text-gray-500 text-xs">General Property</span>
-                        )}
-                        {projectName && (
-                          <div className="text-[11px] text-amber-700 font-medium mt-0.5">
-                            Project: {projectName}
-                          </div>
-                        )}
-                        {inquiry.property_id && (
-                          <span className="font-mono text-[10px] text-gray-400 block mt-0.5">
-                            ID: {String(inquiry.property_id).slice(-8)}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Owner / Builder (Lead For) */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-start gap-2.5">
-                          <div
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs flex-shrink-0 mt-0.5 shadow-2xs select-none"
-                            style={{
-                              backgroundColor: isBuilder ? "#C2410C" : "#7A0E2E",
-                            }}
-                            title={ownerInfo.type}
-                          >
-                            {ownerInfo.name.charAt(0).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="font-bold text-gray-900 text-xs block leading-tight">
-                              {ownerInfo.name}
-                            </span>
-                            <div className="mt-1">
-                              <span
-                                className="badge text-[9.5px] px-1.5 py-0.5 font-semibold rounded"
-                                style={{
-                                  backgroundColor: isBuilder
-                                    ? "rgba(234, 88, 12, 0.1)"
-                                    : "rgba(122, 14, 46, 0.08)",
-                                  color: isBuilder ? "#C2410C" : "#7A0E2E",
-                                  border: isBuilder
-                                    ? "1px solid rgba(234, 88, 12, 0.25)"
-                                    : "1px solid rgba(122, 14, 46, 0.2)",
-                                }}
-                              >
-                                {ownerInfo.type}
-                              </span>
+                        {/* User Info (Lead / Inquirer) */}
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-xs select-none"
+                              style={{ backgroundColor: "#7A0E2E" }}
+                            >
+                              {(inquiry.name || "U").charAt(0).toUpperCase()}
                             </div>
-                            {ownerInfo.contact && (
-                              <a
-                                href={`tel:${ownerInfo.contact}`}
-                                className="text-gray-500 text-[11px] hover:text-[#7A0E2E] flex items-center gap-1 mt-1 text-decoration-none"
-                                title="Contact Owner / Builder"
+                            <div>
+                              <span className="font-bold text-gray-900 text-xs block">
+                                {inquiry.name || "Anonymous User"}
+                              </span>
+                              {inquiry.email && (
+                                <a
+                                  href={`mailto:${inquiry.email}`}
+                                  className="text-gray-500 text-[11px] hover:text-[#7A0E2E] transition-colors inline-flex items-center gap-1"
+                                  title="Send Email"
+                                >
+                                  <FontAwesomeIcon icon={faEnvelope} className="text-[10px]" />
+                                  <span className="truncate max-w-[140px]">{inquiry.email}</span>
+                                </a>
+                              )}
+                              {userType && (
+                                <span className="badge bg-light text-muted border text-[9px] px-1.5 py-0.5 mt-0.5 block w-fit">
+                                  {userType}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Contact Number & City */}
+                        <td className="py-3 px-3 text-xs">
+                          {inquiry.contact_number ? (
+                            <a
+                              href={`tel:${inquiry.contact_number}`}
+                              className="badge rounded-pill px-2.5 py-1 font-semibold text-decoration-none inline-flex items-center gap-1"
+                              style={{
+                                backgroundColor: "rgba(166, 129, 57, 0.12)",
+                                color: "#85621e",
+                                border: "1px solid rgba(166, 129, 57, 0.25)",
+                                fontSize: "11px",
+                              }}
+                              title="Call user"
+                            >
+                              <FontAwesomeIcon icon={faPhone} className="text-[10px]" />
+                              <span>{inquiry.contact_number}</span>
+                            </a>
+                          ) : (
+                            <span className="text-gray-400 text-xs">—</span>
+                          )}
+                          {cityName && (
+                            <div className="text-gray-500 text-[11px] font-medium flex items-center gap-1 mt-1">
+                              <FontAwesomeIcon icon={faCity} className="text-[#7A0E2E] text-[10px]" />
+                              <span>{cityName}</span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Property / Project */}
+                        <td className="py-3 px-3 text-xs">
+                          {propertyName ? (
+                            <div className="font-semibold text-gray-900 leading-tight">
+                              {propertyName}
+                            </div>
+                          ) : (
+                            <span className="text-gray-500 text-xs">General Property</span>
+                          )}
+                          {projectName && (
+                            <div className="text-[11px] text-amber-700 font-medium mt-0.5">
+                              Project: {projectName}
+                            </div>
+                          )}
+                          {inquiry.property_id && (
+                            <span className="font-mono text-[10px] text-gray-400 block mt-0.5">
+                              ID: {String(inquiry.property_id).slice(-8)}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Owner / Builder (Lead For) */}
+                        <td className="py-3 px-3">
+                          <div className="flex items-start gap-2.5">
+                            <div
+                              className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs flex-shrink-0 mt-0.5 shadow-2xs select-none"
+                              style={{
+                                backgroundColor: isBuilder ? "#C2410C" : "#7A0E2E",
+                              }}
+                              title={ownerInfo.type}
+                            >
+                              {ownerInfo.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-bold text-gray-900 text-xs block leading-tight">
+                                {ownerInfo.name}
+                              </span>
+                              <div className="mt-1">
+                                <span
+                                  className="badge text-[9.5px] px-1.5 py-0.5 font-semibold rounded"
+                                  style={{
+                                    backgroundColor: isBuilder
+                                      ? "rgba(234, 88, 12, 0.1)"
+                                      : "rgba(122, 14, 46, 0.08)",
+                                    color: isBuilder ? "#C2410C" : "#7A0E2E",
+                                    border: isBuilder
+                                      ? "1px solid rgba(234, 88, 12, 0.25)"
+                                      : "1px solid rgba(122, 14, 46, 0.2)",
+                                  }}
+                                >
+                                  {ownerInfo.type}
+                                </span>
+                              </div>
+                              {ownerInfo.contact && (
+                                <a
+                                  href={`tel:${ownerInfo.contact}`}
+                                  className="text-gray-500 text-[11px] hover:text-[#7A0E2E] flex items-center gap-1 mt-1 text-decoration-none"
+                                  title="Contact Owner / Builder"
+                                >
+                                  <FontAwesomeIcon
+                                    icon={faPhone}
+                                    className="text-[9px] text-[#7A0E2E]"
+                                  />
+                                  <span>{ownerInfo.contact}</span>
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Message */}
+                        <td className="py-3 px-3">
+                          <div
+                            className="p-2 rounded-lg border bg-gray-50 text-gray-700 text-xs"
+                            style={{
+                              maxWidth: "340px",
+                              borderColor: "#E2E8F0",
+                              lineHeight: "1.45",
+                              wordBreak: "break-word",
+                            }}
+                          >
+                            {inquiry.message || "No specific message provided."}
+                          </div>
+                        </td>
+
+                        {/* Timestamp */}
+                        <td className="py-3 px-3 text-gray-500 text-xs whitespace-nowrap">
+                          {formatDate(inquiry.time_date || inquiry.created_at)}
+                        </td>
+
+                        {/* Action */}
+                        <td className="py-3 px-3 text-center">
+                          {inquiry.property_id ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <button
+                                onClick={() => handleViewClick(inquiry.property_id)}
+                                className="btn btn-sm text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1"
+                                style={{
+                                  backgroundColor: "#7A0E2E",
+                                  borderColor: "#7A0E2E",
+                                }}
+                                title="View Property Details"
+                              >
+                                <FontAwesomeIcon icon={faExternalLinkAlt} className="text-[10px]" />
+                                <span>View Property</span>
+                              </button>
+
+                              <button
+                                onClick={() => handleCopyId(inquiry.property_id)}
+                                className="btn btn-link p-0 text-gray-500 hover:text-gray-800 text-[11px] text-decoration-none inline-flex items-center gap-1"
+                                title="Copy Property ID"
                               >
                                 <FontAwesomeIcon
-                                  icon={faPhoneAlt}
-                                  className="text-[9px] text-[#7A0E2E]"
+                                  icon={isCopied ? faCheck : faCopy}
+                                  className={`text-[10px] ${isCopied ? "text-emerald-600" : ""}`}
                                 />
-                                <span>{ownerInfo.contact}</span>
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Message */}
-                      <td className="py-3 px-3">
-                        <div
-                          className="p-2 rounded-lg border bg-gray-50 text-gray-700 text-xs"
-                          style={{
-                            maxWidth: "340px",
-                            borderColor: "#E2E8F0",
-                            lineHeight: "1.45",
-                            wordBreak: "break-word",
-                          }}
-                        >
-                          {inquiry.message || "No specific message provided."}
-                        </div>
-                      </td>
-
-                      {/* Timestamp */}
-                      <td className="py-3 px-3 text-gray-500 text-xs whitespace-nowrap">
-                        {formatDate(inquiry.time_date || inquiry.created_at)}
-                      </td>
-
-                      {/* Action */}
-                      <td className="py-3 px-3 text-center">
-                        {inquiry.property_id ? (
-                          <div className="flex flex-col items-center gap-1">
-                            <button
-                              onClick={() => handleViewClick(inquiry.property_id)}
-                              className="btn btn-sm text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs transition inline-flex items-center gap-1"
-                              style={{
-                                backgroundColor: "#7A0E2E",
-                                borderColor: "#7A0E2E",
-                              }}
-                              title="View Property Details"
-                            >
-                              <FontAwesomeIcon icon={faExternalLinkAlt} className="text-[10px]" />
-                              <span>View Property</span>
-                            </button>
-
-                            <button
-                              onClick={() => handleCopyId(inquiry.property_id)}
-                              className="btn btn-link p-0 text-gray-500 hover:text-gray-800 text-[11px] text-decoration-none inline-flex items-center gap-1"
-                              title="Copy Property ID"
-                            >
-                              <FontAwesomeIcon
-                                icon={isCopied ? faCheck : faCopy}
-                                className={`text-[10px] ${isCopied ? "text-emerald-600" : ""}`}
-                              />
-                              <span>
-                                {isCopied ? "Copied" : `#${String(inquiry.property_id).slice(-6)}`}
-                              </span>
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-gray-400 text-xs">General</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                                <span>
+                                  {isCopied ? "Copied" : `#${String(inquiry.property_id).slice(-6)}`}
+                                </span>
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400 text-xs">General</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </StickyTableWrapper>
 
         {/* Pagination */}

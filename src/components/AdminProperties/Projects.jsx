@@ -71,6 +71,7 @@ const Projects = () => {
   const navigate = useNavigate();
   const firstLoad = useRef(true);
   const useFilterApi = useRef(false);
+  const fetchSeqRef = useRef(0);
   const tableTopRef = useRef(null);
   const allowedCities = getAllowedCitiesFromSession(); // [] = unrestricted
 
@@ -135,10 +136,13 @@ const Projects = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const trimmedSearchKeyword = searchKeyword.trim();
+  const trimmedLocality = locality.trim();
+
   const hasActiveFilters = Boolean(
-    searchKeyword ||
+    trimmedSearchKeyword ||
       city ||
-      locality ||
+      trimmedLocality ||
       projectType ||
       projectStatus ||
       listingStatus ||
@@ -153,16 +157,27 @@ const Projects = () => {
   );
 
   useEffect(() => {
-    if (firstLoad.current || !hasActiveFilters) {
-      useFilterApi.current = false;
-      setCurrentPage(1);
-      fetchProjects(1, true, pageSize);
-      firstLoad.current = false;
-    } else {
-      useFilterApi.current = true;
-      setCurrentPage(1);
-      fetchProjects(1, false, pageSize);
+    const runFetch = () => {
+      if (firstLoad.current || !hasActiveFilters) {
+        useFilterApi.current = false;
+        setCurrentPage(1);
+        fetchProjects(1, true, pageSize);
+        firstLoad.current = false;
+      } else {
+        useFilterApi.current = true;
+        setCurrentPage(1);
+        fetchProjects(1, false, pageSize);
+      }
+    };
+
+    if (firstLoad.current) {
+      runFetch();
+      return;
     }
+
+    const delayMs = trimmedSearchKeyword || trimmedLocality ? 250 : 0;
+    const timer = setTimeout(runFetch, delayMs);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     city,
@@ -279,8 +294,13 @@ const Projects = () => {
       project_type: item.project_type || "Residential Project",
       building_type: item.building_type || "Residential",
       user_type: item.user_type || "Builder",
-      developer: item.developer || item.property_owner_name || "",
-      connect_to_name: item.connect_to_name || item.property_owner_name || "",
+      developer: item.developer || item.property_owner_name || item.project_owner_name || "",
+      project_owner_name: item.project_owner_name || item.property_owner_name || item.connect_to_name || "",
+      connect_to_name: item.connect_to_name || item.property_owner_name || item.project_owner_name || "",
+      connect_to_no: item.connect_to_no || item.mobile_number || "",
+      connect_to_email: item.connect_to_email || item.email || "",
+      rera_id: item.rera_id || "",
+      user_id: item.user_id || "",
       property_added_date: item.property_added_date || "",
     };
   };
@@ -291,6 +311,7 @@ const Projects = () => {
     customPageSize = pageSize,
     tab = activeTab
   ) => {
+    const reqSeq = ++fetchSeqRef.current;
     setIsFetching(true);
     setError("");
     try {
@@ -303,6 +324,9 @@ const Projects = () => {
       );
       const headers = isRealToken ? { Authorization: `Token ${token}` } : {};
 
+      const activeSearch = searchKeyword.trim();
+      const activeLocality = locality.trim();
+
       const formData = new FormData();
       formData.append("page", page.toString());
       formData.append("page_size", customPageSize.toString());
@@ -310,11 +334,11 @@ const Projects = () => {
 
       let endpoint = `${EP.CUST_API_GET_PROJECT_LIST_ADMIN}`;
       if (!useGetListing) {
-        if (searchKeyword) formData.append("search_keyword", searchKeyword);
+        if (activeSearch) formData.append("search_keyword", activeSearch);
         if (city) formData.append("city_name", city);
-        if (locality) {
-          formData.append("locality", locality);
-          formData.append("address", locality);
+        if (activeLocality) {
+          formData.append("locality", activeLocality);
+          formData.append("address", activeLocality);
         }
         if (projectType) formData.append("project_type", projectType);
         if (projectStatus) formData.append("project_status", projectStatus);
@@ -335,10 +359,12 @@ const Projects = () => {
       let totalPagesCount = 1;
       let currentPageNum = page;
       let totalCountNum = 0;
+      let usedServerSearchApi = false;
 
       // 1. Try primary endpoint
       try {
         const response = await axios.post(endpoint, formData, { headers });
+        if (reqSeq !== fetchSeqRef.current) return;
         const extracted = extractDataAndPagination(
           response?.data,
           page,
@@ -346,6 +372,9 @@ const Projects = () => {
         );
         if (extracted.activeCount !== undefined) setActiveCount(extracted.activeCount);
         if (extracted.trashCount !== undefined) setTrashCount(extracted.trashCount);
+        if (!useGetListing) {
+          usedServerSearchApi = true;
+        }
         if (extracted.list && extracted.list.length > 0) {
           rawList = extracted.list;
           totalPagesCount = extracted.totalPages;
@@ -424,14 +453,15 @@ const Projects = () => {
         }
       }
 
-      // 5. Fallback for search/filter if my_project_search_filter_admin returned empty (Only for active)
-      if (rawList.length === 0 && !useGetListing && tab === "active") {
+      // 5. Fallback for search/filter if primary search endpoint failed (Only for active)
+      if (!usedServerSearchApi && rawList.length === 0 && !useGetListing && tab === "active") {
         try {
           const resFilter = await axios.post(
             `${EP.CUST_API_MY_PROJECT_SEARCH_FILTER}`,
             formData,
             { headers }
           );
+          if (reqSeq !== fetchSeqRef.current) return;
           const extracted = extractDataAndPagination(
             resFilter?.data,
             page,
@@ -442,25 +472,28 @@ const Projects = () => {
             totalPagesCount = extracted.totalPages;
             currentPageNum = extracted.currentPage;
             totalCountNum = extracted.totalCount;
+            usedServerSearchApi = true;
           }
         } catch (errF) {
           console.warn("my_project_search_filter fallback failed:", errF?.message);
         }
       }
 
+      if (reqSeq !== fetchSeqRef.current) return;
+
       if (rawList && rawList.length > 0) {
         let transformed = rawList.map(transformProjectItem);
 
-        // Client-side filtering fallback
-        if (!useGetListing) {
+        // Only apply client-side filtering when falling back to an unfiltered listing endpoint.
+        if (!useGetListing && !usedServerSearchApi) {
           if (city) {
             transformed = transformed.filter((p) =>
               (p.address || "").toLowerCase().includes(city.toLowerCase().trim()) ||
               (p.city_name || "").toLowerCase().includes(city.toLowerCase().trim())
             );
           }
-          if (locality) {
-            const loc = locality.toLowerCase().trim();
+          if (activeLocality) {
+            const loc = activeLocality.toLowerCase();
             transformed = transformed.filter((p) =>
               (p.address || "").toLowerCase().includes(loc) ||
               (p.address_area || "").toLowerCase().includes(loc)
@@ -485,25 +518,37 @@ const Projects = () => {
               transformed = transformed.filter((p) => p.admin_approval === "Disapproved");
             }
           }
-          if (searchKeyword) {
-            const kw = searchKeyword.toLowerCase().trim().replace(/^#/, "");
-            transformed = transformed.filter(
-              (p) =>
-                (p.project_name || "").toLowerCase().includes(kw) ||
-                (p._id || "").toLowerCase().includes(kw) ||
-                (p.address || "").toLowerCase().includes(kw) ||
-                (p.address_area || "").toLowerCase().includes(kw) ||
-                (p.developer || "").toLowerCase().includes(kw) ||
-                (p.connect_to_name || "").toLowerCase().includes(kw) ||
-                (p.city_name || "").toLowerCase().includes(kw)
-            );
+          if (activeSearch) {
+            const kw = activeSearch.toLowerCase().replace(/^#/, "");
+            const kwDigits = kw.replace(/\D/g, "");
+            transformed = transformed.filter((p) => {
+              const phoneStr = String(p.connect_to_no || p.mobile_number || "").toLowerCase();
+              const phoneDigits = phoneStr.replace(/\D/g, "");
+              return (
+                String(p.project_name || "").toLowerCase().includes(kw) ||
+                String(p._id || "").toLowerCase().includes(kw) ||
+                String(p.address || "").toLowerCase().includes(kw) ||
+                String(p.address_area || "").toLowerCase().includes(kw) ||
+                String(p.developer || "").toLowerCase().includes(kw) ||
+                String(p.project_owner_name || "").toLowerCase().includes(kw) ||
+                String(p.connect_to_name || "").toLowerCase().includes(kw) ||
+                phoneStr.includes(kw) ||
+                (kwDigits.length >= 3 && phoneDigits.includes(kwDigits)) ||
+                String(p.connect_to_email || "").toLowerCase().includes(kw) ||
+                String(p.rera_id || "").toLowerCase().includes(kw) ||
+                String(p.city_name || "").toLowerCase().includes(kw)
+              );
+            });
           }
         }
 
-        setTotalPages(totalPagesCount);
+        setTotalPages(transformed.length > 0 ? totalPagesCount : 1);
         setCurrentPage(currentPageNum);
-        setTotalCount(totalCountNum || transformed.length);
+        setTotalCount(transformed.length > 0 ? (totalCountNum || transformed.length) : 0);
         setProjects(transformed);
+        if (transformed.length === 0 && page === 1) {
+          setError("No projects found matching your criteria.");
+        }
       } else {
         setProjects([]);
         setTotalPages(1);
@@ -513,11 +558,14 @@ const Projects = () => {
         }
       }
     } catch (err) {
+      if (reqSeq !== fetchSeqRef.current) return;
       console.error("Error fetching projects:", err);
       if (page === 1) setError("Unable to load projects from server.");
     } finally {
-      setLoading(false);
-      setIsFetching(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setLoading(false);
+        setIsFetching(false);
+      }
     }
   };
 
